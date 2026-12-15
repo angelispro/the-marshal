@@ -1,0 +1,34 @@
+<div class="mar-list">
+  <p class="mar-intro">{{intro}}</p>
+  <div class="mar-scope">
+    <button type="button" class="mar-btn {{#if scene}}mar-main{{/if}}" data-action="scope" data-scope="scene">{{localize "MARSHAL.Dry.Scene"}}</button>
+    {{#if hasFight}}<button type="button" class="mar-btn {{#if fight}}mar-main{{/if}}" data-action="scope" data-scope="fight">{{localize "MARSHAL.Dry.Fight"}}</button>{{/if}}
+    <button type="button" class="mar-btn {{#if world}}mar-main{{/if}}" data-action="scope" data-scope="world">{{localize "MARSHAL.Dry.World"}}</button>
+    <button type="button" class="mar-btn {{#if heroes}}mar-main{{/if}}" data-action="scope" data-scope="heroes">{{localize "MARSHAL.Dry.Heroes"}}</button>
+  </div>
+  <p class="mar-sum">{{summary}}</p>
+  {{#if scriptedNote}}<p class="mar-intro">{{scriptedNote}}</p>{{/if}}
+  {{#if busy}}<p class="mar-said">{{busy}}{{#if canStop}} <button type="button" class="mar-link" data-action="stopMend">{{stopLabel}}</button>{{/if}}</p>{{/if}}
+  {{#if more}}<p class="mar-intro">{{more}}</p>{{/if}}
+  {{#each groups}}
+  <h3 class="mar-h">{{actor}}</h3>
+  <ol class="mar-rows">
+    {{#each rows}}
+    <li class="mar-row {{#if mended}}mar-done{{/if}}">
+      <div class="mar-row-text">
+        <b>{{title}}</b>
+        {{#if mended}}<span class="mar-why">{{mendedWhy}}</span>{{else}}<span class="mar-why">{{why}}.{{#if qualified}} {{localize "MARSHAL.Dry.Check"}}.{{/if}}</span>{{/if}}
+      </div>
+      <div class="mar-row-acts">
+        {{#if canMend}}<button type="button" class="mar-btn" data-action="mend" data-id="{{id}}">{{mendLabel}}</button>{{/if}}
+        <button type="button" class="mar-link" data-action="openItem" data-uuid="{{itemUuid}}">{{localize "MARSHAL.Do.OpenItem" item=item}}</button>
+      </div>
+    </li>
+    {{/each}}
+  </ol>
+  {{/each}}
+  <footer class="mar-foot">
+    {{#if clear}}<button type="button" class="mar-btn mar-main" data-action="mendAll">{{clearLabel}}</button>{{/if}}
+    {{#if undo}}<button type="button" class="mar-link" data-action="undoAll">{{undoLabel}}</button>{{/if}}
+  </footer>
+</div>

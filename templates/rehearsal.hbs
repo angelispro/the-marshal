@@ -1,0 +1,13 @@
+<div class="mar-list">
+  <p class="mar-intro">{{localize "MARSHAL.Rehearse.Intro"}}</p>
+  {{#if running}}<p class="mar-said">{{localize "MARSHAL.Rehearse.Running"}}</p>{{/if}}
+  {{#if ran}}
+  <p class="mar-sum {{#if failed}}mar-sum-bad{{/if}}">{{summary}}</p>
+  <ol class="mar-finds">
+    {{#each results}}
+    <li class="mar-find mar-check-{{state}}"><span class="mar-mk" aria-hidden="true">{{{mark}}}</span><span>{{name}}</span>{{#if note}}<span class="mar-d">{{note}}</span>{{/if}}</li>
+    {{/each}}
+  </ol>
+  {{/if}}
+  <footer class="mar-foot"><button type="button" class="mar-btn mar-main" data-action="run" {{#if running}}disabled{{/if}}>{{#if ran}}{{localize "MARSHAL.Rehearse.Again"}}{{else}}{{localize "MARSHAL.Rehearse.Run"}}{{/if}}</button></footer>
+</div>

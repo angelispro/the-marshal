@@ -1,0 +1,16 @@
+<div class="mar-list">
+  <p class="mar-intro">{{localize "MARSHAL.Seen.Intro"}}{{#if bestiary}} {{localize "MARSHAL.Seen.IntroBestiary"}}{{/if}}</p>
+  {{#if empty}}<p class="mar-empty">{{localize "MARSHAL.Seen.Empty"}}</p>{{/if}}
+  {{#each kinds}}
+  <h3 class="mar-h">{{name}}</h3>
+  <ol class="mar-rows">
+    {{#each lines}}
+    <li class="mar-row mar-row-line {{#if struck}}mar-struck{{/if}}">
+      <span class="mar-row-text"><b>{{words}}</b></span>
+      {{#if struck}}<button type="button" class="mar-link" data-action="restore" data-kind="{{kind}}" data-key="{{key}}">{{localize "MARSHAL.Mend.Restore"}}</button>
+      {{else}}<button type="button" class="mar-link" data-action="strike" data-kind="{{kind}}" data-key="{{key}}">{{localize "MARSHAL.Mend.Strike"}}</button>{{/if}}
+    </li>
+    {{/each}}
+  </ol>
+  {{/each}}
+</div>

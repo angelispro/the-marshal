@@ -1,0 +1,25 @@
+<div class="mar-list mar-set">
+  <fieldset class="mar-set-presets">
+    <legend class="mar-h">{{localize "MARSHAL.Settings.chatter.Name"}}</legend>
+    {{#each presets}}
+    <label class="mar-set-preset"><input type="radio" name="chatter" value="{{key}}" {{#if checked}}checked{{/if}}><span><b>{{label}}</b><span class="mar-why">{{line}}</span></span></label>
+    {{/each}}
+  </fieldset>
+  <div class="mar-set-body">
+    <p class="mar-h">{{eachLabel}}</p>
+    {{#each groups}}
+    <details class="mar-set-group" data-mar-group="{{id}}">
+      <summary><b>{{label}}</b> <span class="mar-set-count">{{count}}</span></summary>
+      {{#each rows}}
+      <div class="mar-set-row">
+        {{#if bool}}<label class="mar-set-label"><input type="checkbox" name="{{key}}" {{#if checked}}checked{{/if}}><span><b>{{label}}</b><span class="mar-why">{{short}}</span></span></label>{{/if}}
+        {{#if choice}}<label class="mar-set-label mar-set-field"><span><b>{{label}}</b><span class="mar-why">{{short}}</span></span><select name="{{key}}">{{#each choices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
+        {{#if text}}<label class="mar-set-label mar-set-field"><span><b>{{label}}</b><span class="mar-why">{{short}}</span></span><input type="text" name="{{key}}" value="{{value}}"></label>{{/if}}
+        <details class="mar-help"><summary title="{{localize "MARSHAL.Short.Help"}}" aria-label="{{localize "MARSHAL.Short.Help"}}">?</summary><span class="mar-help-full">{{full}}</span></details>
+      </div>
+      {{/each}}
+    </details>
+    {{/each}}
+  </div>
+  <footer class="mar-foot"><span class="mar-why">{{lead}}</span><button type="submit" class="mar-btn mar-main">{{save}}</button></footer>
+</div>

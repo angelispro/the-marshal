@@ -1,0 +1,47 @@
+<div class="mar-list mar-classes">
+  <p class="mar-intro">{{localize "MARSHAL.Class.Intro"}}</p>
+  <div class="mar-scope">
+    <span class="mar-why">{{localize "MARSHAL.Class.Against"}}</span>
+    <button type="button" class="mar-btn {{#if (eq target "2014")}}mar-main{{/if}}" data-action="rules" data-rules="2014">2014</button>
+    <button type="button" class="mar-btn {{#if (eq target "2024")}}mar-main{{/if}}" data-action="rules" data-rules="2024">2024</button>
+    {{#if (ne pick "auto")}}<button type="button" class="mar-link" data-action="rules" data-rules="auto">{{localize "MARSHAL.Class.WorldRules" rules=worldRules}}</button>{{/if}}
+  </div>
+  {{#if empty}}<p class="mar-empty">{{localize "MARSHAL.Class.Empty"}}</p>{{/if}}
+  <ol class="mar-rows">
+    {{#each rows}}
+    <li class="mar-row {{#if right}}mar-done{{/if}}">
+      <div class="mar-row-text">
+        <b>{{hero}} · {{cls}} {{level}} ({{rules}})</b>
+        <span class="mar-why">{{say}}</span>
+        {{#if next}}<span class="mar-why">{{next}}</span>{{/if}}
+        {{#each picks}}<span class="mar-why">{{this}}</span>{{/each}}
+        {{#if early}}<span class="mar-why">{{early}}</span>{{/if}}
+      </div>
+      {{#each missing}}
+      <div class="mar-row-acts">
+        <span class="mar-why">{{label}}</span>
+        {{#if ../canAdd}}<button type="button" class="mar-link" data-action="add" data-actor="{{../actorId}}" data-cls="{{../clsId}}" data-adv="{{advId}}" data-uuid="{{uuid}}">{{localize "MARSHAL.Class.Add"}}</button>
+        <button type="button" class="mar-link" data-action="skip" data-actor="{{../actorId}}" data-cls="{{../clsId}}" data-uuid="{{uuid}}">{{localize "MARSHAL.Class.Skip"}}</button>{{/if}}
+      </div>
+      {{/each}}
+      {{#each old}}
+      <div class="mar-row-acts">
+        <span class="mar-why">{{localize "MARSHAL.Class.Old" name=label}}</span>
+        {{#if ../oldDone}}<button type="button" class="mar-link" data-action="takeOff" data-actor="{{../actorId}}" data-cls="{{../clsId}}" data-item="{{itemId}}">{{localize "MARSHAL.Class.TakeOff"}}</button>{{/if}}
+      </div>
+      {{/each}}
+      <div class="mar-row-acts">
+        {{#if short}}<button type="button" class="mar-btn" data-action="fix" data-actor="{{actorId}}" data-cls="{{clsId}}">{{localize "MARSHAL.Class.Fix"}}</button>{{/if}}
+        {{#if switching}}<button type="button" class="mar-btn" data-action="fix" data-actor="{{actorId}}" data-cls="{{clsId}}">{{localize "MARSHAL.Class.FixSwitch" rules=../target}}</button>{{/if}}
+        {{#if levelled}}<span class="mar-why">{{levelled}}</span>{{/if}}
+        {{#if canUndo}}<button type="button" class="mar-link" data-action="undo" data-actor="{{actorId}}" data-cls="{{clsId}}">{{localize "MARSHAL.Do.Undo"}}</button>{{/if}}
+        <button type="button" class="mar-link" data-action="openSheet" data-actor="{{actorId}}">{{localize "MARSHAL.Class.Sheet"}}</button>
+      </div>
+    </li>
+    {{/each}}
+  </ol>
+  <footer class="mar-foot">
+    {{#if todo}}<button type="button" class="mar-btn mar-main" data-action="fixAll">{{localize "MARSHAL.Class.FixAll" count=todo}}</button>{{/if}}
+    {{#if undoable}}<button type="button" class="mar-link" data-action="undoAll">{{localize "MARSHAL.Class.UndoAll"}}</button>{{/if}}
+  </footer>
+</div>

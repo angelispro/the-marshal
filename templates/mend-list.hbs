@@ -1,0 +1,49 @@
+<div class="mar-list">
+  <p class="mar-intro">{{localize "MARSHAL.Mend.Intro"}}</p>
+  {{#if empty}}<p class="mar-empty">{{localize "MARSHAL.Mend.Empty"}}</p>{{/if}}
+  {{#if open.length}}
+  <h3 class="mar-h">{{localize "MARSHAL.Mend.Open"}}</h3>
+  <ol class="mar-rows">
+    {{#each open}}
+    <li class="mar-row">
+      <div class="mar-row-text">
+        <b>{{title}}</b>
+        <span class="mar-from">{{from}}</span>
+        <span class="mar-why">{{why}}, {{seen}}</span>
+      </div>
+      <div class="mar-row-acts">
+        {{#if canMend}}<button type="button" class="mar-btn mar-main" data-action="mend" data-id="{{id}}">{{localize "MARSHAL.Do.Mend" item=item}}</button>{{/if}}
+        <button type="button" class="mar-btn" data-action="openItem" data-uuid="{{itemUuid}}">{{localize "MARSHAL.Do.OpenItem" item=item}}</button>
+        <button type="button" class="mar-link" data-action="strike" data-id="{{id}}">{{localize "MARSHAL.Mend.Strike"}}</button>
+      </div>
+    </li>
+    {{/each}}
+  </ol>
+  {{/if}}
+  {{#if closed.length}}
+  <h3 class="mar-h">{{localize "MARSHAL.Mend.Closed"}}</h3>
+  <ol class="mar-rows mar-closed">
+    {{#each closed}}
+    <li class="mar-row">
+      <div class="mar-row-text">
+        <b>{{title}}</b>
+        <span class="mar-from">{{from}}</span>
+        <span class="mar-why">{{state}}</span>
+      </div>
+      <div class="mar-row-acts">
+        <button type="button" class="mar-link" data-action="restore" data-id="{{id}}">{{localize "MARSHAL.Mend.Restore"}}</button>
+      </div>
+    </li>
+    {{/each}}
+  </ol>
+  {{/if}}
+  <footer class="mar-foot">
+    <span class="mar-hub">
+      <button type="button" class="mar-btn" data-action="dry">{{localize "MARSHAL.Dry.Open"}}</button>
+      <button type="button" class="mar-btn" data-action="seen">{{localize "MARSHAL.Seen.Open"}}</button>
+      <button type="button" class="mar-btn" data-action="setup">{{localize "MARSHAL.Setup.Open"}}</button>
+      <button type="button" class="mar-btn" data-action="rehearse">{{localize "MARSHAL.Rehearse.Open"}}</button>
+    </span>
+    {{#if hasClosed}}<button type="button" class="mar-link" data-action="clear">{{localize "MARSHAL.Mend.Clear"}}</button>{{/if}}
+  </footer>
+</div>

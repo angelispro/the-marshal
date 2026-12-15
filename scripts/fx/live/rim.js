@@ -1,0 +1,80 @@
+// Rims that follow the token's own art (Marshal 0.19.0, Table Dock 0.16.0 carries the same file). The review pages light a
+// token by laying a tinted, additive copy of its picture over it or just behind it; their tokens are opaque discs, so that
+// reads as a rim. Real tokens are mostly top-down art on a transparent ground, where the same copy shows as a flat tinted
+// shape through the gaps. On the canvas a light copy of a real token is drawn instead from an outline of the art: its
+// alpha grown a few pixels, softened, minus the art itself, so only a glow round the edge shows and the inside of the art
+// (and the middle of any hole in it) stays clear. Worked out once per token per beat, on the CPU, at a small size.
+
+/** The outline's working size (the longer side, in pixels), how far it grows past the art and how soft it is. */
+export const RIM = Object.freeze({ size: 128, radius: 5, soft: 3 });
+
+const maxPass = (src, dst, W, H, r, horizontal) => {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let m = 0;
+    for (let d = -r; d <= r; d++) {
+      const xx = horizontal ? x + d : x, yy = horizontal ? y : y + d;
+      if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+      const v = src[yy * W + xx]; if (v > m) m = v;
+    }
+    dst[y * W + x] = m;
+  }
+};
+const boxPass = (src, dst, W, H, r, horizontal) => {
+  const n = 2 * r + 1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let s = 0;
+    for (let d = -r; d <= r; d++) {
+      const xx = horizontal ? x + d : x, yy = horizontal ? y : y + d;
+      if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+      s += src[yy * W + xx];
+    }
+    dst[y * W + x] = s / n;
+  }
+};
+
+/**
+ * Pure. alpha: the art's alpha, w*h values 0-255, row by row. Returns { alpha, width, height, pad }: the outline's alpha
+ * (0-255) on a canvas grown by pad on every side, zero wherever the art is solid and in the middle of any wide hole.
+ */
+export function outlineAlpha(alpha, w, h, r = RIM.radius, soft = RIM.soft) {
+  const pad = r + soft, W = w + 2 * pad, H = h + 2 * pad, N = W * H;
+  const art = new Float32Array(N), a = new Float32Array(N), b = new Float32Array(N);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) art[(y + pad) * W + x + pad] = (alpha[y * w + x] ?? 0) / 255;
+  maxPass(art, a, W, H, r, true); maxPass(a, b, W, H, r, false);
+  if (soft > 0) { boxPass(b, a, W, H, soft, true); boxPass(a, b, W, H, soft, false); }
+  const out = new Uint8ClampedArray(N);
+  for (let i = 0; i < N; i++) out[i] = Math.round(255 * Math.max(0, b[i] - art[i]));
+  return { alpha: out, width: W, height: H, pad };
+}
+
+/**
+ * The outline of a token's picture as a texture the looks can use in place of the picture: same logical size plus the
+ * glow's margin, so a copy scaled like the token lines up with it. Nothing (an empty texture) when it cannot be worked out,
+ * never the solid picture.
+ */
+export function rimTexture(tex) {
+  const R = globalThis.canvas?.app?.renderer, P = globalThis.PIXI;
+  const tw = Number(tex?.width) || 0, th = Number(tex?.height) || 0;
+  if (!R?.extract?.pixels || !P?.RenderTexture?.create || !tw || !th || typeof document === "undefined") return P?.Texture?.EMPTY ?? null;
+  let rt = null, spr = null;
+  try {
+    const f = Math.min(1, RIM.size / Math.max(tw, th)), w = Math.max(1, Math.round(tw * f)), h = Math.max(1, Math.round(th * f));
+    rt = P.RenderTexture.create({ width: w, height: h, resolution: 1 });
+    spr = new P.Sprite(tex); spr.width = w; spr.height = h;
+    R.render(spr, { renderTexture: rt, clear: true });
+    const px = R.extract.pixels(rt), al = new Uint8ClampedArray(w * h);
+    for (let i = 0; i < w * h; i++) al[i] = px[i * 4 + 3];
+    const o = outlineAlpha(al, w, h);
+    const c = document.createElement("canvas"); c.width = o.width; c.height = o.height;
+    const g = c.getContext("2d"), img = g.createImageData(o.width, o.height);
+    for (let i = 0; i < o.alpha.length; i++) { img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = 255; img.data[i * 4 + 3] = o.alpha[i]; }
+    g.putImageData(img, 0, 0);
+    // resolution f: the small canvas stands for the picture at full size, so the copy keeps the token's scale.
+    return P.Texture.from(c, { resolution: f });
+  } catch (err) {
+    console.warn("rim | outline failed, drawing no rim:", err);
+    return P.Texture.EMPTY;
+  } finally {
+    try { spr?.destroy(); rt?.destroy(true); } catch { /* gone */ }
+  }
+}

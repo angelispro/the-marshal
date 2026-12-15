@@ -1,0 +1,13 @@
+<div class="mar-list">
+  {{#if good}}
+  <p class="mar-good"><span class="mar-mk" aria-hidden="true">&#10003;</span><span>{{summary}}</span></p>
+  {{else}}
+  <p class="mar-intro">{{summary}}</p>
+  <ol class="mar-finds">
+    {{#each rows}}
+    <li class="mar-find mar-{{level}}"><span class="mar-mk" aria-hidden="true">{{{mark}}}</span><b>{{label}}</b><span>{{text}}</span></li>
+    {{/each}}
+  </ol>
+  {{/if}}
+  <footer class="mar-foot"><button type="button" class="mar-btn" data-action="again">{{localize "MARSHAL.Setup.Again"}}</button></footer>
+</div>
