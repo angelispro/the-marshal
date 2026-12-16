@@ -79,8 +79,8 @@
     K._registered = true;
     try {
       game.settings.register(moduleId, "kitMotion", {
-        name: "Motion and sound (all combat modules)",
-        hint: "One switch for Marshal, Spellwright, Second Throw, Crit & Fumble Tables and Ancestral Weapons on this screen. \"Each module decides\" uses each module's own settings.",
+        name: "Motion and sound (Marshal and Spellwright)",
+        hint: "One switch for Marshal and Spellwright on this screen. \"Each module decides\" uses each module's own settings.",
         scope: "client", config: true, type: String, choices: { ...CHOICES },
         default: K.readMotion(),
         onChange: (v) => K.writeMotion(v)
@@ -91,7 +91,7 @@
       const { ApplicationV2 } = globalThis.foundry?.applications?.api ?? {};
       if (ApplicationV2) {
         class OpenTable extends ApplicationV2 { render() { K.openTable(); return this; } }
-        game.settings.registerMenu(moduleId, "kitTable", { name: "At the table (all combat modules)", label: "Open", hint: "The switches you change during a session, for Marshal, Crit & Fumble, Second Throw, Ancestral Weapons and Spellwright, in one window.", icon: "fa-solid fa-dice-d20", type: OpenTable, restricted: true });
+        game.settings.registerMenu(moduleId, "kitTable", { name: "At the table (Marshal and Spellwright)", label: "Open", hint: "The switches you change during a session, for Marshal and Spellwright, in one window.", icon: "fa-solid fa-dice-d20", type: OpenTable, restricted: true });
       }
     } catch (err) { console.warn("Combat kit | table menu", err); }
     // v8: settings register at init, before the lang files load; their words are put in once they have.
@@ -131,7 +131,7 @@
   })).filter((sec) => sec.rows.length);
   /** What Foundry knows of a setting, as the window needs it; null when its module is off or it is not registered here. */
   K.tableLookup = (m, key) => {
-    if (m === "kit") return { label: K.say("Table.Motion", "Motion and sound (all five)"), type: "choice", value: K.readMotion(), choices: K.choices() };
+    if (m === "kit") return { label: K.say("Table.Motion", "Motion and sound (both)"), type: "choice", value: K.readMotion(), choices: K.choices() };
     const g = globalThis.game;
     if (!g?.modules?.get?.(m)?.active) return null;
     const cfg = g.settings?.settings?.get?.(`${m}.${key}`);
@@ -153,7 +153,7 @@
       if (r.type === "number") return `<input type="number" id="${id}" ${data} value="${e(r.value)}"${r.min !== undefined ? ` min="${e(r.min)}"` : ""}${r.max !== undefined ? ` max="${e(r.max)}"` : ""}${r.step ? ` step="${e(r.step)}"` : ""}>`;
       return `<select id="${id}" ${data}>${Object.entries(r.choices ?? {}).map(([k, v]) => `<option value="${e(k)}"${String(k) === String(r.value) ? " selected" : ""}>${e(v)}</option>`).join("")}</select>`;
     };
-    const dot = (m) => `<span class="ck-dot" style="background:${e(K.ACCENT[m] ?? "#8a5a14")}" title="${e(K.NAMES[m] ?? K.say("Table.AllFive", "All five"))}"></span>`;
+    const dot = (m) => `<span class="ck-dot" style="background:${e(K.ACCENT[m] ?? "#8a5a14")}" title="${e(K.NAMES[m] ?? K.say("Table.AllFive", "Both"))}"></span>`;
     return `<div class="ck-table ck-card" style="--ck-acc:#8a5a14">${sections.map((sec) => `<h4>${e(sec.label)}</h4>`
       + sec.rows.map((r) => `<div class="ck-trow">${dot(r.m)}<label for="ck-t-${e(r.m)}-${e(r.key)}">${e(r.label)}</label>${ctl(r)}</div>`).join("")).join("")}`
       + `<p class="ck-tfoot">${e(K.say("Table.Foot", "Setup options stay on each module's own settings page."))}</p></div>`;

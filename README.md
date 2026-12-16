@@ -4,10 +4,12 @@ Combat help for the Gamemaster, for Foundry VTT 13 and 14 with dnd5e 5 and 6. It
 
 ## Install and first use
 
-1. In Foundry's Add-on Modules tab, press Install Module and paste the manifest link from the latest release. Enable Marshal (and midi-qol, for everything past initiative), then restart the world.
-2. As GM you get one private card saying what Marshal does. In a world new to Marshal, How much Marshal says starts on Light: the notes that stop a rule going wrong, your turn notes and the fight summary, with no immunity, reach or forgotten-trait reminders and no turn lines to the players. Change it in Configure Settings, Marshal settings.
-3. Open the dry run (from the card, or the clipboard button among the Token tools, then its foot): it reads the creatures on the scene and mends what is clear, with Undo.
-4. With a player online, run the rehearsal once (`/marshal rehearse`) to see every part work in your world.
+1. On Foundry's setup screen, open **Add-on Modules**, press **Install Module**, and paste this into **Manifest URL**:
+   `https://github.com/angelispro/the-marshal/releases/latest/download/module.json`
+2. Launch your world, open **Manage Modules**, turn on Marshal (and midi-qol, for everything past initiative), and save.
+3. As GM you get one private card saying what Marshal does. In a world new to Marshal, How much Marshal says starts on Light: the notes that stop a rule going wrong, your turn notes and the fight summary, with no immunity, reach or forgotten-trait reminders and no turn lines to the players. Change it in Configure Settings, Marshal settings.
+4. Open the dry run (from the card, or the clipboard button among the Token tools, then its foot): it reads the creatures on the scene and mends what is clear, with Undo.
+5. With a player online, run the rehearsal once (`/marshal rehearse`) to see every part work in your world.
 
 ## What it does
 
@@ -58,19 +60,19 @@ In a fight, the notes for you go into one private card a round, "Round 3", one d
 
 **Helps as creatures arrive.** A difficulty line at the top of the tracker, by the 2014 thresholds or the 2024 budget, whichever rules the world uses or you pick; either is a rough guide. It counts hostile and secret tokens as foes, not neutral bystanders. Hit points rolled for creature tokens as they join, if you switch it on. Waves: select tokens and type `/wave 3` to hide them until round 3, when they step out and join the tracker; `/wave off` releases them.
 
-**Draws the fight's big beats on the map.** Three short moments, each about two seconds, drawn on the token for everyone who can see it. The look follows the campaign (the world setting Omen look, By campaign at first): the **Burning sigil** in a Raiders of the Serpent Sea world, **The swarm** in Strahd's, **Rings and rift** in Vecna's, and the **omen ink** anywhere else.
+**Draws the fight's big beats on the map.** Three short moments, each about two seconds, drawn on the token for everyone who can see it. The look follows the style picked in Lorekeeper (the world setting Omen look, By style at first): the **Burning sigil** for Norse, **The swarm** for Gothic, **Rings and rift** for The Lich, and the **omen ink** for anything else or without Lorekeeper. Or pick one look for your world.
 
-Burning sigil (Raiders):
+Burning sigil (Norse):
 
 - A legendary action is coming: a running flame traces a circle of runes round the creature, the runes catch one by one, the sigil flares and a column of fire lifts off it. Nearby heroes' rims light as the ring passes.
 - Legendary Resistance: a ring of runes closes round the creature, a strike hits it, the ward holds and one rune breaks.
 - A wave arrives: a sigil burns open where the held-back token stands, and the token steps up out of the fire.
 
-The swarm (Strahd): bats pour in from the dark and wheel tighter round the creature, then burst away on a red pulse before a legendary action; for a spent resistance they are a living cloak that a strike scatters; a wave's token steps out as the swarm breaks.
+The swarm (Gothic): bats pour in from the dark and wheel tighter round the creature, then burst away on a red pulse before a legendary action; for a spent resistance they are a living cloak that a strike scatters; a wave's token steps out as the swarm breaks.
 
-Rings and rift (Vecna): rings of the lich's script write themselves round the creature, the floor cracks open on the void between the planes, and the script flares and flies apart; a spent resistance is a strike the rings catch and one ring breaks; a wave's token rises out of the rift.
+Rings and rift (The Lich): rings of the lich's script write themselves round the creature, the floor cracks open on the void between the planes, and the script flares and flies apart; a spent resistance is a strike the rings catch and one ring breaks; a wave's token rises out of the rift.
 
-Omen ink (any other world):
+Omen ink (any other style):
 
 - A legendary action is coming: when you take one of Marshal's offers in the tracker, a shadow pool creeps out under the creature with ink tendrils, then a red pulse. The action itself goes ahead at once and never waits for it.
 - Legendary Resistance: when a resistance is spent, a dark ink shell forms round the creature, cracks in red and closes, with a red rim flash.
@@ -88,7 +90,7 @@ To replay one without changing anything, as the Gamemaster, select a token and r
 
 **Keeps what the party has seen.** What the heroes learn about a creature by fighting it: a damage type that did nothing, little or a lot, a condition it cannot suffer, a condition its attack leaves on a hero. Strike any line. With Bestiary on, each line goes onto that creature's page there, only when Bestiary already has the page, and a struck line comes back off.
 
-**For other modules.** `game.modules.get("the-marshal").api` gives `fights()`, `seen()`, `dryRun(scope)` and `motion.demo(name, token, { table })`. Hooks: `marshal.fightEnded(record)` and `marshal.observed(lines)`. A fight record's `moves` lists the Downtime techniques and abilities heroes used in it (Raiders Suite 1.39.0 or later tells Marshal), also shown on the card when the fight ends.
+**For other modules.** `game.modules.get("the-marshal").api` gives `fights()`, `seen()`, `dryRun(scope)` and `motion.demo(name, token, { table })`. Hooks: `marshal.fightEnded(record)` and `marshal.observed(lines)`.
 
 **Rehearses itself.** From the mend list's foot, or `/marshal rehearse`, Marshal makes two hidden throwaway creatures on the scene, plays the actions a real fight would bring, presses its own buttons and reports each check, including whether a connected player's screen answers. It rolls nothing through midi-qol, puts your mend list and settings back, and removes everything it made. Run it once after installing, with a player online.
 
@@ -102,7 +104,7 @@ To replay one without changing anything, as the Gamemaster, select a token and r
 
 **Keeps the condition rules, and says why.** dnd5e and midi-qol give the dice for each condition (advantage, disadvantage, speed 0) but leave the rest to the table. Marshal blocks what a condition forbids and says why on the screen of whoever tried, in a notice and a line over the token: a creature that is incapacitated, paralyzed, petrified, stunned or unconscious uses nothing (attacks, spells, features, reactions); a charmed one does not attack or harm its charmer; a frightened one does not move closer to what it fears while it can see it; a grappled, restrained or helpless one does not move by itself. A grappler that walks drags the creature it holds (the grapple ends at a wall, or when the grappler can no longer act); one that teleports or is shoved drags nobody, and the grapple ends when the two end up past the grappler's reach. A rule note about a hidden token goes to the GM only, and a prone creature's turn starts with a Stand up button. The GM holds Alt to do it anyway. Charmed, frightened and grappled need the effect's origin to name who did it, as midi-qol, Chris's Premades and the dry run's mends all set it.
 
-**Shows each condition on the token while it lasts.** All fifteen conditions, drawn on the map: a look lands as the condition arrives, holds quietly while it lasts and lifts as it goes (a ward seal for prone, a chain for grappled, light giving way for frightened, veins for poisoned, soot for blinded, a warm path for charmed, still rings for deafened, flames gone out for each exhaustion level, a stopped hourglass for incapacitated, a dotted outline for invisible, ice for paralyzed, stone for petrified, cords for restrained, spinning chips for stunned, a slow breath in the dark for unconscious). Grappled, frightened and charmed point at who did it, read from the effect's origin. Colours follow the campaign (Raiders, Strahd, Vecna). A token shows at most two holds, the most serious first; a dozen at most move at once on a screen and the rest stand still; the dead show none. Each screen draws for itself, only on tokens it can see, and writes nothing; reduced motion keeps them still. Switch: "Condition looks" in Configure Settings, each player's own.
+**Shows each condition on the token while it lasts.** All fifteen conditions, drawn on the map: a look lands as the condition arrives, holds quietly while it lasts and lifts as it goes (a ward seal for prone, a chain for grappled, light giving way for frightened, veins for poisoned, soot for blinded, a warm path for charmed, still rings for deafened, flames gone out for each exhaustion level, a stopped hourglass for incapacitated, a dotted outline for invisible, ice for paralyzed, stone for petrified, cords for restrained, spinning chips for stunned, a slow breath in the dark for unconscious). Grappled, frightened and charmed point at who did it, read from the effect's origin. Colours follow Lorekeeper's style when it is on. A token shows at most two holds, the most serious first; a dozen at most move at once on a screen and the rest stand still; the dead show none. Each screen draws for itself, only on tokens it can see, and writes nothing; reduced motion keeps them still. Switch: "Condition looks" in Configure Settings, each player's own.
 
 **Checks the fight as it starts.** One private line when creatures in the fight have features that would not deliver, with a way straight to the dry run for them.
 
@@ -112,7 +114,7 @@ To replay one without changing anything, as the Gamemaster, select a token and r
 
 **Keeps a mend list.** Every action that broke is filed for after the session. Open it with the clipboard button in the token controls, with `/marshal` in chat, or from Configure Settings. The dry run, what the party has seen and the setup check open from its foot.
 
-**Checks the table's setup.** It reads your midi-qol settings and module versions and names what is known to cause trouble, such as a midi-qol build that fails on dnd5e 5.3 or item effects set not to apply by themselves. It also says when Raiders Suite's legendary window and Marshal's would both offer legendary actions.
+**Checks the table's setup.** It reads your midi-qol settings and module versions and names what is known to cause trouble, such as a midi-qol build that fails on dnd5e 5.3 or item effects set not to apply by themselves.
 
 ## What it cannot do
 
@@ -126,7 +128,7 @@ Configure Settings, under Marshal, shows the buttons and one switch for your own
 
 - **How much Marshal says**, one choice at the top. Quiet keeps only what stops a rule going wrong (the start check, the lair, effects that should have ended, the record of what the party has seen). Light adds your turn notes and the fight summary. Standard also tells players when they are up next and what their conditions do. Everything also turns on immunities, leaving reach and forgotten traits.
 - **Each switch** below, folded under six headings (watching actions, as creatures arrive, legendary creatures, notes for you, notes for the players, after the fight), each with one short line and a ? for the whole explanation. Move a note switch by hand and the choice above goes to As set below. Nothing changes until you press Save.
-- **Omen look**, under legendary creatures: By campaign (Burning sigil in the Raiders world, The swarm in Strahd's, Rings and rift in Vecna's, the omen ink anywhere else), or one look for every world: Burning sigil, The swarm, Rings and rift, or Omen ink.
+- **Omen look**, under legendary creatures: By style (Burning sigil for Norse, The swarm for Gothic, Rings and rift for The Lich, the omen ink for anything else), or one look for every world: Burning sigil, The swarm, Rings and rift, or Omen ink.
 
 A world new to Marshal starts on Light; a world that has run Marshal before keeps every switch exactly as it was. The first time the module runs in a world it posts one private card saying what it does and where things are.
 
