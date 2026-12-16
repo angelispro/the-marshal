@@ -79,6 +79,11 @@ globalThis.Marshal ??= {};
         if (root && game.user.isGM) M.dressDifficulty(app, root);
       } catch (err) { console.warn("Marshal | tracker", err); }
     });
+    // 0.25.4: the tracker pops out as a fight starts (or on a reload during one) and closes with it.
+    Hooks.on("updateCombat", (combat, changes) => { if (M.fightBegan(combat, changes)) g("trackerPop", M.popTracker)(combat); });
+    Hooks.on("deleteCombat", (combat) => { g("trackerPop", M.unpopTracker)(combat); });
+    Hooks.on("closeCombatTracker", (app) => { g("trackerPop", M.keepTrackerSpot)(app); });
+    Hooks.once("ready", () => { if (game.combat?.started) g("trackerPop", M.popTracker)(game.combat); });
     Hooks.on("updateActor", (actor, change) => { if (game.user.isGM && foundry.utils.hasProperty(change ?? {}, "system.resources.legact")) ui.combat?.render(); });
     Hooks.on("updateToken", (doc, change) => { g("reach", M.onTokenMoved)(doc, change); M.omenOnTokenUpdate?.(doc, change); });
     Hooks.on("canvasTearDown", () => { M.omenClear?.(); g("conditionLooks", M.lookStopAll)(); });

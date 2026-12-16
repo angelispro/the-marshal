@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0 (public beta)
+
+From 0.26.1, a reload is enough.
+
+- **The combat tracker pops out.** When a fight starts, Foundry's tracker opens in its own window on every screen, and closes when the fight ends. It comes back where you last left it. Each player can turn it off with **Pop out the combat tracker** in Configure Settings.
+
 ## 0.26.1 (public beta)
 
 - **Plainer settings and help.** The map looks are named by style (Norse, Gothic, The Lich) and follow the style picked in Lorekeeper, or the one you choose. The shared window says which modules it covers.

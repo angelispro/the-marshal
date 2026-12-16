@@ -27,6 +27,9 @@ globalThis.Marshal ??= {};
     conditionRules: shown("conditionRules", true),
     // 0.25.0: the owner's condition looks on the map, on this screen (condition-looks.js). Its own choice, like the omens.
     conditionLooks: { name: "MARSHAL.Settings.conditionLooks.Name", hint: "MARSHAL.Settings.conditionLooks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => M.onLookSetting?.(v) },
+    // 0.25.4: the combat tracker pops out as a fight starts (tracker-pop.js), and where this screen left it.
+    trackerPop: { name: "MARSHAL.Settings.trackerPop.Name", hint: "MARSHAL.Settings.trackerPop.Hint", scope: "client", config: true, type: Boolean, default: true },
+    trackerSpot: { scope: "client", config: false, type: Object, default: {} },
     // Legendary creatures
     legend: shown("legend", true),
     legendSpend: shown("legendSpend", true),
