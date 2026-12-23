@@ -25,6 +25,8 @@ globalThis.Marshal ??= {};
     // Legendary Resistance from a player's roll (legend.js): the question goes to the active GM, the answer back to the asker.
     if (data?.type === "legres" && game.users.activeGM?.isSelf) M.guard("legres", M.onLegresAsk)(data, senderId);
     if (data?.type === "legresAnswer") M.onLegresAnswer(data, senderId);
+    // 0.28.0: a spell was cast on another screen; this one draws it for itself (spell-looks.js).
+    if (data?.type === "spell" && game.users.get(senderId)) M.guard("spellLooks", M.spellLocal)(data);
     M.onEcho?.(data, senderId);
   };
 
@@ -37,8 +39,9 @@ globalThis.Marshal ??= {};
     Hooks.once("ready", () => {
       // For other modules: the fights and what the party has seen. Hooks: marshal.fightEnded(record), marshal.observed(lines). legendaryOn() tells Raiders Suite whether Marshal offers legendary actions. motion.demo(name, token, { table }) replays a map beat ("omen", "resist", "wave") for the Gamemaster without changing anything. A record's `moves` lists Downtime techniques used (Raiders Suite).
       const mod = game.modules.get(M.ID);
-      if (mod) mod.api = { fights: () => M.setting("fights") ?? [], seen: () => M.seenView(M.seen()).kinds, dryRun: (scope = "scene") => M.dryRun(scope), hostsAfterFight: (combat) => M.hostsAfterFight(combat), legendaryOn: () => M.setting("legend") === true, motion: { demo: (name, token, options) => M.omenDemo(name, token, options), names: [...M.OMEN_NAMES] } };
+      if (mod) mod.api = { fights: () => M.setting("fights") ?? [], seen: () => M.seenView(M.seen()).kinds, dryRun: (scope = "scene") => M.dryRun(scope), hostsAfterFight: (combat) => M.hostsAfterFight(combat), legendaryOn: () => M.setting("legend") === true, motion: { demo: (name, token, options) => M.omenDemo(name, token, options), names: [...M.OMEN_NAMES] }, spells: M.spellsApi() };
       game.socket.on(M.SOCKET, M.onSocket);
+      M.guard("spellLooks", M.spellsReady)();
       if (game.user.isGM && !game.modules.get("midi-qol")?.active) ui.notifications?.warn?.(game.i18n.localize("MARSHAL.NeedsMidi"));
       // After the other modules' ready hooks, so their settings are there to read.
       // 0.18.0: a world new to Marshal gets the quieter start before the welcome card marks it as run.
@@ -60,8 +63,18 @@ globalThis.Marshal ??= {};
     // 0.25.0: condition rules (conditions.js): a creature that cannot act uses nothing; a charmed one spares its charmer.
     Hooks.on("dnd5e.preUseActivity", (activity) => { try { return M.onConditionPreUse(activity); } catch (err) { M.failed("conditions", err); return true; } });
     Hooks.on("preUpdateToken", (doc, change, options) => { try { return M.onConditionPreMove(doc, change, options); } catch (err) { M.failed("conditions", err); return true; } });
-    Hooks.on("updateToken", (doc, change, options) => { g("conditions", M.onConditionMoved)(doc, change, options); });
-    Hooks.on("createActiveEffect", (effect) => { g("conditions", M.onConditionEffect)(effect); });
+    Hooks.on("updateToken", (doc, change, options) => { g("conditions", M.onConditionMoved)(doc, change, options); g("spellLooks", M.onSpellMoved)(doc, change, options); });
+    Hooks.on("preCreateActiveEffect", (effect) => { g("spellLooks", M.onSpellEffectMade)(effect); });
+    Hooks.on("createActiveEffect", (effect) => { g("conditions", M.onConditionEffect)(effect); g("spellLooks", M.onSpellEffect)(effect); });
+    // 0.28.0: drawn spells (spell-looks.js). The midi-qol hooks can cancel a cast, so neither ever returns anything.
+    Hooks.on("midi-qol.targetingComplete", (workflow) => { g("spellLooks", M.onSpellTargeting)(workflow); });
+    Hooks.on("midi-qol.preWaitForAttackRoll", (workflow) => { g("spellLooks", M.onSpellRoll)(workflow); });
+    Hooks.on("midi-qol.postCleanup", (workflow) => { g("spellLooks", M.onSpellDone)(workflow); });
+    Hooks.on("createToken", (doc) => { g("spellLooks", M.onSpellArrival)(doc); });
+    Hooks.on("midi-qol.hitsChecked", (workflow) => { g("spellLooks", M.onSpellHit)(workflow); });
+    Hooks.on("dnd5e.postUseActivity", (activity, usage, results) => { g("spellLooks", M.onSpellUsed)(activity, usage, results); });
+    Hooks.on("AutomatedAnimations-WorkflowStart", (data) => { g("spellLooks", M.onSpellAnimation)(data); });
+    Hooks.on("canvasTearDown", () => M.spellsStop());
     Hooks.on("AutomatedAnimations-WorkflowStart", g("eldritch", (data) => { M.onBlastAnimation(data); }));
     // A failed save can be turned by Legendary Resistance; midi-qol waits for the answer.
     Hooks.on("midi-qol.postCheckSaves", g("legres", (workflow) => M.onPostCheckSaves(workflow)));

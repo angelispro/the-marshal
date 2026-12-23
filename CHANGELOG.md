@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.31.0 (public beta)
+
+Relaunch the world once (Return to Setup, then Launch World).
+
+- **Spells are drawn on the map as they are cast**, on every screen: over 400 drawings, cantrips to 9th level, for the 2014 and the 2024 rules, each with its own picture and movement, in a Gothic and a Nordic style. Pick the style, or Off, in Marshal's settings; each player can turn it off for their own screen.
+- **Nothing plays twice.** Cauldron of Plentiful Resources (Chris's Premades) and Automated Animations keep quiet for a spell Marshal draws, and draw everything else as before. Eldritch Blast keeps Marshal's own beams.
+- **Teleports and summons are drawn where they land.** Misty Step runs from where the token stood to where it is set down; a summoned creature is drawn as it arrives.
+- **No other module needed.** The pictures come ready-made with Marshal (5 MB, read when a spell is first drawn).
+- **Foundry 13 and 14.** On 14 a spell is drawn over the area you place there, and Marshal follows the newer Cauldron of Plentiful Resources step by step.
+
 ## 0.27.0 (public beta)
 
 From 0.26.1, a reload is enough.

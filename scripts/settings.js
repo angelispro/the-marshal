@@ -27,6 +27,9 @@ globalThis.Marshal ??= {};
     conditionRules: shown("conditionRules", true),
     // 0.25.0: the owner's condition looks on the map, on this screen (condition-looks.js). Its own choice, like the omens.
     conditionLooks: { name: "MARSHAL.Settings.conditionLooks.Name", hint: "MARSHAL.Settings.conditionLooks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => M.onLookSetting?.(v) },
+    // 0.28.0: drawn spell animations (spell-looks.js): the table's style (or off), and each screen's own switch.
+    spellStyle: { name: "MARSHAL.Settings.spellStyle.Name", hint: "MARSHAL.Settings.spellStyle.Hint", scope: "world", config: false, type: String, default: "auto", choices: { auto: "MARSHAL.Settings.spellStyle.auto", gothic: "MARSHAL.Settings.spellStyle.gothic", nordic: "MARSHAL.Settings.spellStyle.nordic", off: "MARSHAL.Settings.spellStyle.off" } },
+    spellLooks: { name: "MARSHAL.Settings.spellLooks.Name", hint: "MARSHAL.Settings.spellLooks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => { if (!v) M.spellsStop?.(); } },
     // 0.25.4: the combat tracker pops out as a fight starts (tracker-pop.js), and where this screen left it.
     trackerPop: { name: "MARSHAL.Settings.trackerPop.Name", hint: "MARSHAL.Settings.trackerPop.Hint", scope: "client", config: true, type: Boolean, default: true },
     trackerSpot: { scope: "client", config: false, type: Object, default: {} },
@@ -75,7 +78,7 @@ globalThis.Marshal ??= {};
   };
   /** 0.18.0: the settings window's headings, each with its switches in order. The preset (chatter) sits above them all. */
   M.WINDOW_GROUPS = [
-    { id: "Watching", keys: ["watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "classAuto", "conditionRules"] },
+    { id: "Watching", keys: ["watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "spellStyle", "classAuto", "conditionRules"] },
     { id: "Arrival", keys: ["autoRoll", "autoRollHidden", "autoRollShared", "rollHp", "difficulty", "difficultyRules", "startCheck", "surprise"] },
     { id: "Legendary", keys: ["legend", "legendSpend", "legres", "omenLook"] },
     { id: "NotesYou", keys: ["turnNotes", "lairNote", "staleNote", "reachNote", "traitNote", "digest"] },
