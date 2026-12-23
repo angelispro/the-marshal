@@ -419,7 +419,8 @@ globalThis.Marshal ??= {};
     if (!on()) return;
     const c = await contextFx(effect);
     if (c?.r.gone) await c.r.gone(c, effect);
-    if (c?.r.aura) M.ruleAuras();
+    // Only the end of the aura itself asks for another look. What it gave ending must not, or a pass would call the next for ever.
+    if (c?.r.aura && f.k === "aura") M.ruleAuras();
   };
 
   /** Hit points went down: some spells end or call for a save then. */
@@ -545,15 +546,17 @@ globalThis.Marshal ??= {};
         const f = mark(e); if (f?.k !== "aura") continue;
         const c = await contextFx(e); if (c?.r.aura) want.push({ c, key: e.id, has: (x) => (x === t ? c.r.aura.self !== false : MidiQOL.computeDistance(t, x, { wallsBlock: false }) <= c.r.aura.ft && MidiQOL.computeDistance(t, x, { wallsBlock: false }) >= 0), spec: c.r.aura.inside });
       }
-      for (const t of canvas.tokens.placeables) {
-        if (!t.actor) continue;
-        const have = [...t.actor.effects].filter((e) => mark(e)?.k === "inside");
+      // One answer per creature: tokens that share an actor share its effects, so it stands inside when any of them does.
+      const who = new Map();
+      for (const t of canvas.tokens.placeables) if (t.actor) who.set(t.actor, [...(who.get(t.actor) ?? []), t]);
+      for (const [actor, tokens] of who) {
+        const have = [...actor.effects].filter((e) => mark(e)?.k === "inside");
         for (const w of want) {
-          const mine = have.find((e) => mark(e).data?.key === w.key), spec = w.has(t) ? w.spec(w.c, t) : null;
-          if (spec && !mine) await M.ruleFx(w.c, t, { ...spec, k: "inside", data: { key: w.key }, dur: null, stack: true });
+          const mine = have.find((e) => mark(e).data?.key === w.key), t = mine ? null : tokens.find((x) => w.has(x)), spec = t ? w.spec(w.c, t) : null;
+          if (spec) await M.ruleFx(w.c, t, { ...spec, k: "inside", data: { key: w.key }, dur: null, stack: true });
         }
-        const drop = have.filter((e) => { const w = want.find((x) => x.key === mark(e).data?.key); return !w || !w.has(t); }).map((e) => e.id).filter((id) => t.actor.effects.has(id));
-        if (drop.length) await t.actor.deleteEmbeddedDocuments("ActiveEffect", drop);
+        const drop = have.filter((e) => !want.some((w) => w.key === mark(e).data?.key && tokens.some((t) => w.has(t)))).map((e) => e.id).filter((id) => actor.effects.has(id));
+        if (drop.length) await actor.deleteEmbeddedDocuments("ActiveEffect", drop);
       }
     } finally { busy = false; }
   };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.1 (public beta)
+
+From 0.35.0 a reload is enough. From 0.31.0 or older relaunch the world once.
+
+- **Fixed: a spell that surrounds its caster (such as Antimagic Field) could go on for ever.** When two tokens shared one character, one inside the area and one outside, Marshal put the effect on and took it off again without end, which slows the whole server. Tokens that share a character now get one answer: it stands inside when any of them does.
+
 ## 0.35.0 (public beta)
 
 From 0.31.0 relaunch the world once (Return to Setup, then Launch World).
