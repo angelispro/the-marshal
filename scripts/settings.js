@@ -3,7 +3,7 @@ globalThis.Marshal ??= {};
 (() => {
   const M = globalThis.Marshal;
   // 0.18.0: the world switches live in Marshal's own settings window (M.SettingsWindow), not in Foundry's list, which keeps
-  // only this screen's own choices and the buttons. Keys, types, defaults and saved values are exactly as before.
+  // only this screen's own choices, the animation style and the buttons. Keys, types, defaults and saved values are exactly as before.
   const shown = (key, def) => ({ name: `MARSHAL.Settings.${key}.Name`, hint: `MARSHAL.Settings.${key}.Hint`, scope: "world", config: false, type: Boolean, default: def });
   const SETTINGS = {
     // How much Marshal says: a preset that writes the note switches below.
@@ -25,11 +25,14 @@ globalThis.Marshal ??= {};
     surprise: shown("surprise", true),
     // 0.25.0: the condition rules kept by the book (conditions.js): blocks what a condition forbids and says why.
     conditionRules: shown("conditionRules", true),
+    // 0.34.1: Gothic or Nordic, for the drawn spells and the condition looks. In Foundry's list as well as Marshal's window: it is the GM's choice to find first.
+    spellStyle: { name: "MARSHAL.Settings.spellStyle.Name", hint: "MARSHAL.Settings.spellStyle.Hint", scope: "world", config: true, type: String, default: "auto", choices: { auto: "MARSHAL.Settings.spellStyle.auto", gothic: "MARSHAL.Settings.spellStyle.gothic", nordic: "MARSHAL.Settings.spellStyle.nordic", off: "MARSHAL.Settings.spellStyle.off" }, onChange: () => { M.lookStopAll?.(); M.lookSyncAll?.(); } },
     // 0.25.0: the owner's condition looks on the map, on this screen (condition-looks.js). Its own choice, like the omens.
     conditionLooks: { name: "MARSHAL.Settings.conditionLooks.Name", hint: "MARSHAL.Settings.conditionLooks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => M.onLookSetting?.(v) },
-    // 0.28.0: drawn spell animations (spell-looks.js): the table's style (or off), and each screen's own switch.
-    spellStyle: { name: "MARSHAL.Settings.spellStyle.Name", hint: "MARSHAL.Settings.spellStyle.Hint", scope: "world", config: false, type: String, default: "auto", choices: { auto: "MARSHAL.Settings.spellStyle.auto", gothic: "MARSHAL.Settings.spellStyle.gothic", nordic: "MARSHAL.Settings.spellStyle.nordic", off: "MARSHAL.Settings.spellStyle.off" } },
+    // 0.28.0: drawn spell animations (spell-looks.js): each screen's own switch.
     spellLooks: { name: "MARSHAL.Settings.spellLooks.Name", hint: "MARSHAL.Settings.spellLooks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => { if (!v) M.spellsStop?.(); } },
+    // 0.32.0: the short sound of a drawn spell, on this screen.
+    spellSounds: { name: "MARSHAL.Settings.spellSounds.Name", hint: "MARSHAL.Settings.spellSounds.Hint", scope: "client", config: true, type: Boolean, default: true },
     // 0.25.4: the combat tracker pops out as a fight starts (tracker-pop.js), and where this screen left it.
     trackerPop: { name: "MARSHAL.Settings.trackerPop.Name", hint: "MARSHAL.Settings.trackerPop.Hint", scope: "client", config: true, type: Boolean, default: true },
     trackerSpot: { scope: "client", config: false, type: Object, default: {} },
@@ -64,6 +67,8 @@ globalThis.Marshal ??= {};
     potions: shown("potions", true),
     // 0.22.0: Chris's Premades' Eldritch Blast, each beam rolled and drawn once, one sound (eldritch.js).
     eldritch: shown("eldritch", true),
+    // 0.33.0: the rules of spells no premade covers (spell-rules.js).
+    spellRules: shown("spellRules", true),
     // 0.21.1: the class check by itself, as the GM loads the world (classes.js).
     classAuto: shown("classAuto", true),
     // Kept by the module, never shown.
@@ -78,7 +83,7 @@ globalThis.Marshal ??= {};
   };
   /** 0.18.0: the settings window's headings, each with its switches in order. The preset (chatter) sits above them all. */
   M.WINDOW_GROUPS = [
-    { id: "Watching", keys: ["watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "spellStyle", "classAuto", "conditionRules"] },
+    { id: "Watching", keys: ["spellStyle", "watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "spellRules", "classAuto", "conditionRules"] },
     { id: "Arrival", keys: ["autoRoll", "autoRollHidden", "autoRollShared", "rollHp", "difficulty", "difficultyRules", "startCheck", "surprise"] },
     { id: "Legendary", keys: ["legend", "legendSpend", "legres", "omenLook"] },
     { id: "NotesYou", keys: ["turnNotes", "lairNote", "staleNote", "reachNote", "traitNote", "digest"] },

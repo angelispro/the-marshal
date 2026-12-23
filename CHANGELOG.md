@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.35.0 (public beta)
+
+From 0.31.0 relaunch the world once (Return to Setup, then Launch World).
+
+- **Pick Gothic or Nordic.** Configure Settings, Marshal, Animation style: one choice for the drawn spells and the conditions, for everyone at the table. It changes at once.
+- **All fifteen conditions are redrawn to the standard of the spells.** Each is a painted object in comic ink that lands on the token, stays on it while the condition lasts and comes away when it ends. Gothic and Nordic have their own objects: a church bell or a war helm for stunned, an iron chain and lock or tarred rope for restrained, a lantern or a pine torch for frightened, and so on. Exhaustion shows its level: six candles or lamps, one put out for each.
+- **Drawn spells have a sound.** One short, quiet sound each, timed to the moment it strikes. The sounds come from two free modules, PSFX and 5e Animations; without them spells are silent. "Play spell sounds" turns them off for one screen, and the Interface volume sets how loud they are.
+- **Spells no other module runs now follow their rules by themselves**, with midi-qol on: about 120, in the 2014 and 2024 rules. Conditions land on those who failed and are saved against again, areas act on whoever enters or stays, shapes change back, and what a spell did ends with it. A spell with a choice asks its caster. Spells that Chris's Premades, Gambit's Premades or a macro already runs are left alone, and no sheet is changed. One switch turns it off: "Run the rules of spells no premade covers".
+
 ## 0.31.0 (public beta)
 
 Relaunch the world once (Return to Setup, then Launch World).

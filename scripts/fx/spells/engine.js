@@ -4,12 +4,12 @@ import { LiveStage, Ref, phantom, centreOf } from "./live/live-stage.js";
 import { SPELLS, castFrom, coneSpot, lineSpot } from "./spells.js";
 
 let bundle = null;
-export const load = () => (bundle ??= Promise.all([import("./live/moments.js"), pictures()]).then(([B, pics]) => { if (pics) B.Baked.pics = pics; return B; }));
+export const load = () => (bundle ??= Promise.all([import("./live/moments.js"), pictures()]).then(([B, pics]) => { if (pics) B.Baked.pics = new Map([...(B.Baked.pics ?? []), ...pics]); return B; }));
 
 /** The painted pictures, ready-made (tools/bake.mjs) in one file: name -> a function that gives the picture. Without the file each is painted when first needed. */
-async function pictures() {
+export async function pictures(url = new URL("./live/pictures.bin", import.meta.url)) {
   try {
-    const r = await fetch(new URL("./live/pictures.bin", import.meta.url)); if (!r.ok) return null;
+    const r = await fetch(url); if (!r.ok) return null;
     const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), list = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), out = new Map();
     await Promise.all(list.map((e) => new Promise((done) => {
       const img = new Image(), url = URL.createObjectURL(new Blob([new Uint8Array(buf, 4 + n + e.at, e.size)], { type: "image/webp" }));

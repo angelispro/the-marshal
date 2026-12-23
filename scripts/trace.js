@@ -120,7 +120,7 @@ globalThis.Marshal ??= {};
     return [...groups.values()];
   };
 
-  /** "Leif", "Leif and Hagen", "Leif and 2 more". */
+  /** "Mara", "Mara and Hagen", "Mara and 2 more". */
   M.namesOf = (targets) => {
     const names = (targets ?? []).map((t) => t.name);
     if (names.length <= 1) return names[0] ?? "";

@@ -1,8 +1,8 @@
-// Marshal condition looks (0.25.0): the owner's fifteen picks from docs/hero-fx/conditions.html (fx-conditions.js, bundled
+// Marshal condition looks (0.25.0, redrawn 0.34.0): the owner's pick "A, on the body" from docs/cond-fx (fx-body.js, bundled
 // as cond-moments.js) played on the real canvas for as long as a token has the condition. Each look runs one clock in
 // three beats: Land as the status arrives (0 to 2.4 s), Hold for as long as it stays, Release as it goes (1.9 s). The
-// hold is the page's own hold carried on: the clock keeps running and the release is set only when the status goes
-// (cond-moments.js moves R0, RP and DUR per look), so nothing jumps back as a loop would.
+// clock keeps running through the hold and the release is set only when the status goes (CondFX.clock.release), so
+// nothing jumps back as a loop would.
 //
 // The looks write to the token only what the owner allows: where it sits (a small offset), an even scale, its fade and its
 // colour (the page's colour matrix). Every look on a token adds its part to one writer per token (Comp), which notices
@@ -10,7 +10,9 @@
 // last look ends. Nothing is written to any document; this file draws for this screen only.
 import { MOD } from "./lib.js";
 import { REVIEW_GRID, reviewRadius } from "./frame.js";
-import { LiveStage, meshOf, centreOf, pt } from "./live-stage.js";
+import { meshOf, centreOf } from "./live-stage.js";
+import { LiveStage, pt } from "../spells/live/live-stage.js";
+import { pictures } from "../spells/engine.js";
 
 /** The beats, in seconds (the page's PK, H0 and DUR - R0). */
 export const PEAK = 0.8, LAND = 2.4, RELEASE = 1.9;
@@ -19,44 +21,30 @@ export const FAR = 1e6;
 /** A look that steps back for a more serious one fades out over this long. */
 export const FADE = 0.4;
 /** Holds animate at most this often (ms), and their glow is redrawn every few of those frames. */
-export const HOLD_MS = 1000 / 30, GLOW_EVERY = 3;
+export const HOLD_MS = 1000 / 30, GLOW_EVERY = 9;
 /** How many holds animate at once on this screen; the rest stand still. */
 export const CAP = 12;
 /** How far (squares) a grappler, a feared or a charming creature may stand and still be pointed at. */
 export const REACH = { grappled: 3, frightened: 12, charmed: 12 };
 
-/** Where the page stands its tokens (review units): the one with the condition, and the one it points at. */
-export const HOMES = Object.freeze({ T: { x: 480, y: 300 }, Tg: { x: 610, y: 300 }, G: { x: 330, y: 300 }, Tf: { x: 390, y: 330 }, F: { x: 700, y: 214 } });
-/** The token with the condition, by the page's name for it. Pure. */
-export const mainKey = (cond) => (cond === "grappled" ? "Tg" : cond === "frightened" || cond === "charmed" ? "Tf" : "T");
-/** The page's name for the token a look points at, or null. Pure. */
-export const sourceKey = (cond) => (cond === "grappled" ? "G" : cond === "frightened" || cond === "charmed" ? "F" : null);
+/** Where the page stands the token with the condition (review units), and how far off it puts whoever did it. */
+export const HOME = Object.freeze({ x: 590, y: 282 }), GAP = 170;
+/** Whether a look points at who did it. Pure. */
+export const pointed = (cond) => cond in REACH;
 /** A look grows with a Large or bigger creature (never smaller than the page's, at most three times). Pure. */
 export const lookScale = (width, grid) => Math.min(3, Math.max(1, (Number(width) || grid) / (Number(grid) || 100)));
 
 /**
- * Where the look's pointing parts aim, in review units. hero, src: canvas points (src null when nobody is pointed at);
- * k: canvas units per review unit. Grappled lays the page's row (grappler left, target right) along the line from the
- * grappler to the target: `angle` turns the stage. Frightened and charmed keep the page's hero spot and put what it fears
- * where it really stands. `bound`: a real token stands at the source spot. Pure.
+ * Where whoever holds, frightens or charms them stands, in review units: { FF, bound }. hero, src: canvas points (src null
+ * when nobody is there to point at); k: canvas units per review unit. In reach, exactly where they stand; beyond it, the
+ * right way and no further than the page has it, with nobody bound; with nobody, the page's own spot. Pure.
  */
 export function aimFor(cond, hero, src, k, grid = 100) {
-  const reach = (REACH[cond] ?? 0) * grid;
+  if (!pointed(cond)) return { bound: false };
   const d = src ? Math.hypot(src.x - hero.x, src.y - hero.y) : 0;
-  const near = !!src && d > 1 && d <= reach;
-  if (cond === "grappled") {
-    const TP = HOMES.Tg;
-    if (!near) return { GP: { ...HOMES.G }, TP: { ...TP }, angle: 0, bound: false };
-    return { GP: { x: TP.x - d / k, y: TP.y }, TP: { ...TP }, angle: Math.atan2(hero.y - src.y, hero.x - src.x), bound: true };
-  }
-  if (cond === "frightened" || cond === "charmed") {
-    const FT = { ...HOMES.Tf };
-    if (!src || d <= 1) return { FT, FF: { ...HOMES.F }, angle: 0, bound: false };
-    // Beyond reach the look still points the right way, from the page's own distance, with nobody standing there.
-    const u = { x: (src.x - hero.x) / d, y: (src.y - hero.y) / d }, gap = near ? d / k : Math.hypot(HOMES.F.x - FT.x, HOMES.F.y - FT.y);
-    return { FT, FF: { x: FT.x + u.x * gap, y: FT.y + u.y * gap }, angle: 0, bound: near };
-  }
-  return { angle: 0, bound: false };
+  if (!src || d <= 1) return { FF: { x: HOME.x - GAP, y: HOME.y + 12 }, bound: false };
+  const near = d <= REACH[cond] * grid, gap = near ? d / k : GAP;
+  return { FF: { x: HOME.x + (src.x - hero.x) / d * gap, y: HOME.y + (src.y - hero.y) / d * gap }, bound: near };
 }
 
 /**
@@ -157,65 +145,25 @@ class MainRef {
   get y() { return this.position.y; } set y(v) { this.position.y = v; }
   apply() { /* the engine collects the writes (part) */ }
   restore() { /* the token's writer puts it back */ }
-  /** The look's writes as canvas changes: an offset (turned with the stage), an even scale, a fade and a colour. */
-  part(angle, rank) {
+  /** The look's writes as canvas changes: an offset, an even scale, a fade and a colour. */
+  part(rank) {
     const n = this.home.r / 118, ox = (this.position.x - this.home.x) * this.k, oy = (this.position.y - this.home.y) * this.k;
-    const c = Math.cos(angle), s = Math.sin(angle);
-    return { dx: c * ox - s * oy, dy: s * ox + c * oy, k: (Number(this.scale.x) || n) / n, a: this.visible === false ? 0 : Math.max(0, Math.min(1, Number(this.alpha) || 0)),
+    return { dx: ox, dy: oy, k: (Number(this.scale.x) || n) / n, a: this.visible === false ? 0 : Math.max(0, Math.min(1, Number(this.alpha) || 0)),
       cm: this.filters?.[0]?.matrix ?? null, rank };
   }
 }
 
-/** The token a look points at: read only, never written. With nobody there it stands far off the map. */
-class SourceRef {
-  constructor(home, r) {
-    // The look may write where it stands (the page sways its grappler); those writes go nowhere: it stays where it is.
-    const fixed = (x, y) => ({ x, y, set() { return this; }, copyFrom() { return this; } });
-    this.home = { x: home.x, y: home.y, r }; this.at = fixed(home.x, home.y); this.away = fixed(FAR, FAR);
-    this.scale = pt(r / 118, r / 118); this.rotation = 0; this.alpha = 1; this.visible = true; this.tint = 0xffffff; this.filters = null;
-    this.bound = null; this.texture = globalThis.PIXI?.Texture?.EMPTY ?? null; this.fit = 1;
-  }
-  /** Stand in for this token (or nobody), at r review units. */
-  bind(token, k) {
-    this.bound = token ?? null;
-    const m = meshOf(token);
-    if (m && this.texture === globalThis.PIXI?.Texture?.EMPTY) {
-      this.texture = m.texture;
-      const tw = Number(m.texture?.width) || 0, mw = Number(m.width) || Number(token.w) || 0, r = reviewRadius(token.w, k);
-      this.home.r = r; this.scale.set(r / 118, r / 118);
-      this.fit = tw && mw ? (mw / (tw * k)) / (r / 118) : 1;
-    }
-  }
-  /** Where it really stands, in review units. */
-  place(p) { if (p) { this.at.x = p.x; this.at.y = p.y; } }
-  get token() { return this.bound; }
-  get position() { return this.bound ? this.at : this.away; }
-  get x() { return this.position.x; } set x(v) { /* read only */ }
-  get y() { return this.position.y; } set y(v) { /* read only */ }
-  apply() {} restore() {}
-}
-
-/** The page's stage over the canvas, laid on the token and (grappled) turned along the line from the grappler. */
+/** The page's stage over the canvas, laid on the token. */
 class CondStage extends LiveStage {
-  constructor(B, opts) {
-    super(B, opts);
-    this.ambient = { tint: 0, alpha: 0 };
-    // Copies of a token's picture (rims): kept upright with the real token when the stage turns.
-    this.pictures = [];
-    const wrap = this.sprite;
-    this.sprite = (t, layer, o = {}) => { const s = wrap(t, layer, o); if (this.isTokenPicture(t)) this.pictures.push(s); return s; };
-  }
-  place(c, home, k, angle) {
-    for (const box of [this.back, this.front]) { box.pivot.set(home.x, home.y); box.position.set(c.x, c.y); box.scale.set(k, k); box.rotation = angle; }
-    if (angle) for (const s of this.pictures) if (!s.destroyed) s.rotation = -angle;
-  }
+  place(c, k) { for (const box of [this.back, this.front]) { box.pivot.set(HOME.x, HOME.y); box.position.set(c.x, c.y); box.scale.set(k, k); } }
 }
 
 /* ---------------------------------------------------------------- the looks */
 
 let bundle = null, B = null;
 /** The looks, loaded once, when the first plays. */
-export const loadLooks = () => (bundle ??= import("./cond-moments.js").then((m) => (B = m)));
+export const loadLooks = () => (bundle ??= Promise.all([import("./cond-moments.js"), pictures(new URL("./cond-pictures.bin", import.meta.url))])
+  .then(([m, pics]) => { if (pics) m.Baked.pics = new Map([...(m.Baked.pics ?? []), ...pics]); return (B = m); }).catch((err) => { bundle = null; throw err; }));
 
 const tokens = new Map(); // token id -> { token, looks: Map(cond -> Look), leaving: Set(Look), known: Set(cond) }
 let order = 0, ticker = null, options = { canSee: () => true };
@@ -228,23 +176,22 @@ const entryOf = (token) => {
 
 /** Builds a look on a token. mode: "land" (it just arrived) or "hold" (it was already there). */
 function start(token, cond, plan, mode) {
-  const CF = B?.CondFX, dir = plan.picks?.[cond], make = CF?.D?.[cond]?.[dir];
+  const CF = B?.CondFX, make = CF?.D?.[cond]?.A;
   if (!make || !token || token.destroyed || !canvas?.ready) return null;
   const grid = canvas.grid?.size || 100, k = (grid / REVIEW_GRID) * lookScale(token.w, grid);
-  const mk = mainKey(cond), sk = sourceKey(cond), home = HOMES[mk], comp = compOf(token);
+  const comp = compOf(token);
   comp.sync();
-  const main = new MainRef(token, home, reviewRadius(token.w, k), k, comp);
-  const src = sk ? new SourceRef(HOMES[sk], 54) : null;
-  const look = { token, cond, dir, camp: plan.camp, mode, s: mode === "land" ? 0 : LAND, r0: FAR, k, home, main, src, srcId: plan.sources?.[cond] ?? null,
+  const main = new MainRef(token, HOME, reviewRadius(token.w, k), k, comp);
+  const look = { token, cond, mode, s: mode === "land" ? 0 : LAND, r0: FAR, k, main, srcId: plan.sources?.[cond] ?? null,
     level: plan.level ?? 0, levelAt: mode === "land" ? PEAK : null, wantHold: true, fadeAt: null, rank: plan.rank?.(cond) ?? 99, order: ++order,
-    last: -Infinity, drawn: 0, still: false, aim: null, st: null, at: null };
+    last: -Infinity, drawn: 0, still: false, st: null, at: null };
   const aim = aimNow(look);
-  if (src) src.bind(aim.bound ? canvas.tokens?.get?.(look.srcId) : null, k);
-  const st = new CondStage(B, { frame: { k, origin: { x: 0, y: 0 } }, cast: { [mk]: main, ...(src ? { [sk]: src } : {}) }, anchor: token });
+  const st = new CondStage(B, { frame: { k, origin: { x: 0, y: 0 } }, cast: { T: main }, anchor: token });
   try {
     CF.SCN[cond](st);
     prime(look, aim);
-    look.at = make(st, CF.PAL[plan.camp] ?? CF.PAL.raiders, CF.PAL[plan.camp] ? plan.camp : "raiders");
+    look.at = make(st, null, plan.style === "nordic" ? "nordic" : "gothic");
+    st.focus = { x: HOME.x, y: HOME.y };
   } catch (err) { try { st.destroy(); } catch { /* half built */ } throw err; }
   look.st = st;
   comp.parts.set(look, { dx: 0, dy: 0, k: 1, a: 1, cm: null, rank: look.rank });
@@ -253,18 +200,16 @@ function start(token, cond, plan, mode) {
 
 /** The handles the bundle reads, set for this look before it draws. */
 function prime(look, aim) {
-  const C = B.Cond;
-  C.release(look.r0);
-  C.level = look.cond === "exhaustion" ? look.level : null;
-  C.wisp = look.cond === "exhaustion" && look.levelAt != null && look.s < look.r0 ? look.s - look.levelAt : -1;
-  if (aim.GP || aim.FF) C.aim(aim);
-  look.src?.place(aim.GP ?? aim.FF);
+  const { clock, H } = B.CondFX;
+  clock.release(look.r0);
+  H.level = look.cond === "exhaustion" ? look.level : null;
+  H.wisp = look.cond === "exhaustion" && look.levelAt != null && look.s < look.r0 ? look.s - look.levelAt : -1;
+  clock.aim(aim);
 }
 
 /** Where the look points now (its source moves, comes into sight or goes). */
 function aimNow(look) {
-  const sk = sourceKey(look.cond);
-  if (!sk) return { angle: 0, bound: false };
+  if (!pointed(look.cond)) return { bound: false };
   const hero = comps.get(look.token.id)?.centre() ?? centreOf(look.token);
   const t = look.srcId ? canvas.tokens?.get?.(look.srcId) : null;
   const seen = t && !t.destroyed && t !== look.token && options.canSee(t);
@@ -276,19 +221,18 @@ function draw(look, { glow = true, shake = false } = {}) {
   const { st, token } = look;
   const comp = comps.get(token.id);
   const aim = aimNow(look);
-  if (look.src) look.src.bind(aim.bound ? canvas.tokens?.get?.(look.srcId) : null, look.k);
   prime(look, aim);
   look.at(look.s);
   // No dark wash while a condition lasts (a dozen of them would darken the map); the land and release keep it.
   if (look.mode === "hold" || look.mode === "fade") st.dimV = 0;
   const c = comp?.centre() ?? centreOf(token);
-  st.place(c, look.home, look.k, aim.angle);
+  st.place(c, look.k);
   st.frameDone({ apply: false, glow, shake });
   const see = !!options.canSee(token);
   const fade = look.fadeAt != null ? Math.max(0, 1 - (look.s - look.fadeAt) / FADE) : 1;
   st.back.visible = st.front.visible = see && fade > 0;
   st.back.alpha = st.front.alpha = fade;
-  const part = look.main.part(aim.angle, look.rank);
+  const part = look.main.part(look.rank);
   if (fade < 1) { part.dx *= fade; part.dy *= fade; part.k = 1 + (part.k - 1) * fade; part.a = 1 - (1 - part.a) * fade; }
   comp?.parts.set(look, part);
   look.drawn++;
@@ -331,7 +275,7 @@ function tick() {
         look.still = look.calm || !live.has(look);
         // A still hold draws once, then only follows its token.
         if (look.still) {
-          if (look.drawn) { const c = comps.get(look.token.id)?.centre() ?? centreOf(look.token); look.st.place(c, look.home, look.k, aimNow(look).angle); look.st.back.visible = look.st.front.visible = !!options.canSee(look.token); continue; }
+          if (look.drawn) { const c = comps.get(look.token.id)?.centre() ?? centreOf(look.token); look.st.place(c, look.k); look.st.back.visible = look.st.front.visible = !!options.canSee(look.token); continue; }
           draw(look, { glow: true }); continue;
         }
         if (hold != null && Number.isFinite(Number(hold))) look.s = Number(hold);
@@ -361,7 +305,7 @@ function stopTicker() { try { ticker?.remove(tick); } catch { /* gone */ } ticke
 /**
  * Makes a token's looks match its statuses on this screen. plan: { conds (in order, most serious first), holds (the ones
  * that stay), fresh (statuses this screen has not seen yet just arrived: they land), dead, level (exhaustion), sources
- * ({ cond: token id }), camp, picks, rank(cond), calm (reduced motion: no land or release, holds stand still), canSee }.
+ * ({ cond: token id }), style (gothic or nordic), rank(cond), calm (reduced motion: no land or release, holds stand still), canSee }.
  */
 export async function reconcile(token, plan = {}) {
   await loadLooks();

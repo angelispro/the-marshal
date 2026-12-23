@@ -27,6 +27,8 @@ globalThis.Marshal ??= {};
     if (data?.type === "legresAnswer") M.onLegresAnswer(data, senderId);
     // 0.28.0: a spell was cast on another screen; this one draws it for itself (spell-looks.js).
     if (data?.type === "spell" && game.users.get(senderId)) M.guard("spellLooks", M.spellLocal)(data);
+    // 0.33.0: a spell cast on a player's screen, for the GM's screen to apply (spell-rules.js).
+    if (data?.type === "spellRule") M.guard("spellRules", M.onRuleMessage)(data, senderId);
     M.onEcho?.(data, senderId);
   };
 
@@ -76,6 +78,8 @@ globalThis.Marshal ??= {};
     Hooks.on("AutomatedAnimations-WorkflowStart", (data) => { g("spellLooks", M.onSpellAnimation)(data); });
     Hooks.on("canvasTearDown", () => M.spellsStop());
     Hooks.on("AutomatedAnimations-WorkflowStart", g("eldritch", (data) => { M.onBlastAnimation(data); }));
+    // 0.33.0: the rules of spells no premade covers (spell-rules.js, spell-rules-list.js).
+    M.registerSpellRules(g);
     // A failed save can be turned by Legendary Resistance; midi-qol waits for the answer.
     Hooks.on("midi-qol.postCheckSaves", g("legres", (workflow) => M.onPostCheckSaves(workflow)));
     // midi-qol rolls an NPC's save on the GM's screen; the time is the proof a save is pending (M.legresPending).

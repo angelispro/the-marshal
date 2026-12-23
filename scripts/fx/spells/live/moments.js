@@ -2586,7 +2586,7 @@ window.LowTex.puff = (v = 0) => { const n = 160, c = document.createElement("can
   const reset0 = window.HeroStage.Stage.prototype.reset; window.HeroStage.Stage.prototype.reset = function () { if (this.toks0) this.toks = { ...this.toks0 }; reset0.call(this); };
   // A scene is written on the 5.4 second line; opt.speed plays it faster (1.5 is 3.6 seconds), for lower-level spells.
   SF.speed = id => OPT[id]?.speed ?? 1;
-  window.Kit6 = { def, OPT, T, E, clamp, lerp, seg, bell, rnd, mix, decay, drag, N, DUR, P, HAND, C0, G, flick, place, Q, V, S, M, X, TAU: Math.PI * 2 };
+  window.Kit6 = { kit, def, OPT, T, E, clamp, lerp, seg, bell, rnd, mix, decay, drag, N, DUR, P, HAND, C0, G, flick, place, Q, V, S, M, X, TAU: Math.PI * 2 };
 })();
 
 
@@ -3025,7 +3025,7 @@ window.LowTex.puff = (v = 0) => { const n = 160, c = document.createElement("can
     return z;
   };
   const spell = (id, o, a, b, make) => def(id, { speed: 1.35, ...o }, { gothic: hue(a), nordic: hue(b) }, z0 => { const z = extend(z0), c = z.c, f = make(z), H0 = o.H ?? 1.15, warm = mix(c.col, c.hot, .4); return (s, q) => { const r = f(s, q.out); if (typeof r === "number") return [{ x: P.x, y: P.y, r: 330, col: warm, k: clamp(r) }]; if (r == null) return [{ x: P.x, y: P.y, r: 330, col: warm, k: E.out(seg(s, H0 - .1, H0 + .3)) * q.out }]; return Array.isArray(r) ? r.map(l => Array.isArray(l) ? l : { r: 260, col: warm, k: 1, ...l }) : [{ x: P.x, y: P.y, r: 330, col: warm, k: 1, ...r }]; }; });
-  window.LowKit = { ...K6, spell, past, life, TAU, LT };
+  window.LowKit = { ...K6, extend, hue, spell, past, life, TAU, LT };
 })();
 
 
@@ -5111,3 +5111,5 @@ const Baked = { pics: null, log: null }; for (const n of ["LowTex", "HighTex", "
 export const Stage = window.HeroStage;
 export const SpellFX = window.SpellFX;
 export { Baked };
+// Everything the painters and kits hang up, for the condition looks (Marshal cond-moments.js).
+export { window as Parts };

@@ -1,7 +1,7 @@
 globalThis.Marshal ??= {};
 
-// 0.25.0: condition looks. The owner's fifteen picks from the condition review page (docs/hero-fx/conditions.html,
-// 2026-12-11) play on a token for as long as it has the condition: a land as it arrives, a quiet hold while it lasts, a
+// 0.25.0: condition looks, redrawn in 0.34.0 (docs/cond-fx, the owner's pick "on the body", 2026-12-22): every condition
+// has a Gothic thing and a different Nordic one, in the spells' comic ink. They play on a token for as long as it has the condition: a land as it arrives, a quiet hold while it lasts, a
 // release as it goes. Every screen draws for itself from the status changes it sees, only on tokens it can see; nothing
 // is written to any document and nothing waits on it. The drawing lives in scripts/fx/live/cond-engine.js and its looks
 // in cond-moments.js, both loaded only when the first condition shows. This screen's switch: "Condition looks".
@@ -10,9 +10,6 @@ globalThis.Marshal ??= {};
 
   // ---- Pure ----
 
-  /** The owner's pick for each condition (A weight and matter, B ink and sigil, C light and shadow). */
-  M.LOOK_PICKS = Object.freeze({ prone: "B", grappled: "A", frightened: "C", poisoned: "B", blinded: "A", charmed: "C", deafened: "C", exhaustion: "C",
-    incapacitated: "B", invisible: "B", paralyzed: "A", petrified: "A", restrained: "A", stunned: "A", unconscious: "A" });
   /** Most serious first: a token shows the holds of the first two it has. */
   M.LOOK_ORDER = Object.freeze(["unconscious", "petrified", "paralyzed", "stunned", "incapacitated", "restrained", "grappled", "prone",
     "frightened", "charmed", "poisoned", "blinded", "exhaustion", "deafened", "invisible"]);
@@ -38,8 +35,8 @@ globalThis.Marshal ??= {};
     const n = Math.round(Number(actor?.system?.attributes?.exhaustion) || 0);
     return Math.max(actor?.statuses?.has?.("exhaustion") ? 1 : 0, Math.min(6, n));
   };
-  /** The campaign's colours: Raiders, Strahd or Vecna; any other world takes the Raiders ones. Pure. */
-  M.lookPalette = (campaign) => (["raiders", "strahd", "vecna"].includes(campaign) ? campaign : "raiders");
+  /** Gothic or Nordic, as the drawn spells are: their setting, or the campaign's when they are off or on automatic. Pure. */
+  M.lookStyle = (choice, campaign) => M.spellStyleFor(choice === "off" ? "auto" : choice ?? "auto", campaign);
   /**
    * The token a look points at: the first of the condition's sources (M.sourcesOf, from the effect's origin) standing on
    * this scene where this screen can see it, never the token itself. Null when there is none. Pure with its arguments.
@@ -54,7 +51,7 @@ globalThis.Marshal ??= {};
     return null;
   };
   /**
-   * Everything the engine needs to draw a token's looks. ctx: { fresh, find, placeables, canSee, campaign, calm }. Pure
+   * Everything the engine needs to draw a token's looks. ctx: { fresh, find, placeables, canSee, choice (the spell style), campaign, calm }. Pure
    * with its arguments.
    */
   M.lookPlan = (token, ctx = {}) => {
@@ -62,7 +59,7 @@ globalThis.Marshal ??= {};
     const conds = M.looksFor(statuses), sources = {};
     for (const c of conds) if (M.LOOK_SOURCED.includes(c)) sources[c] = M.lookSourceOf(token, c, ctx.find, ctx.placeables, ctx.canSee)?.id ?? null;
     return { conds, holds: M.lookHolds(conds), statuses: M.LOOK_ORDER.filter((c) => statuses.has?.(c)), fresh: !!ctx.fresh, dead: statuses.has?.("dead") ?? false, level: M.exhaustionOf(actor), sources,
-      camp: M.lookPalette(ctx.campaign ?? null), picks: M.LOOK_PICKS, rank: M.lookRank, calm: !!ctx.calm, canSee: ctx.canSee };
+      style: M.lookStyle(ctx.choice, ctx.campaign ?? null), rank: M.lookRank, calm: !!ctx.calm, canSee: ctx.canSee };
   };
 
   // ---- This screen ----
@@ -102,7 +99,7 @@ globalThis.Marshal ??= {};
     const jobs = [...pending]; pending.clear();
     if (!M.looksOn()) return;
     const isGM = !!game.user?.isGM, canSee = (t) => M.omenCanSee(t, isGM), placeables = canvas.tokens?.placeables ?? [];
-    const ctx = { find: (u, o) => globalThis.fromUuidSync?.(u, o), placeables, canSee, campaign: M.campaignNow?.() ?? null, calm: calmNow() };
+    const ctx = { find: (u, o) => globalThis.fromUuidSync?.(u, o), placeables, canSee, choice: M.setting("spellStyle"), campaign: M.campaignNow?.() ?? null, calm: calmNow() };
     for (const [id, fresh] of jobs) {
       const token = canvas.tokens?.get?.(id);
       if (!token || token.destroyed) continue;

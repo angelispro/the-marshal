@@ -8,8 +8,8 @@ globalThis.Marshal ??= {};
   const M = globalThis.Marshal;
   const MAX_TARGETS = 6, MAX_MANY = 8;
   const at = (file) => { try { return new URL(`./fx/spells/${file}`, globalThis.document.currentScript.src).href; } catch { return `/modules/the-marshal/scripts/fx/spells/${file}`; } };
-  const LIST_URL = at("spells.js"), ENGINE_URL = at("engine.js");
-  let L = null, listing = null, E = null, engine = null;
+  const LIST_URL = at("spells.js"), ENGINE_URL = at("engine.js"), SOUND_URL = at("sounds.js");
+  let L = null, listing = null, E = null, engine = null, S = null;
 
   M.SPELL_STYLES = Object.freeze(["auto", "gothic", "nordic", "off"]);
   /** The style a setting value and a campaign give: "gothic", "nordic", or null when the drawings are off. Pure. */
@@ -21,7 +21,7 @@ globalThis.Marshal ??= {};
   M.spellsOn = () => !M.spellsElsewhere() && M.spellStyle() !== null;
 
   /** The list of drawn spells, read once. */
-  M.spellList = () => (listing ??= import(LIST_URL).then((m) => (L = m)).catch((err) => { listing = null; throw err; }));
+  M.spellList = () => (listing ??= Promise.all([import(LIST_URL), import(SOUND_URL)]).then(([m, s]) => { S = s; return (L = m); }).catch((err) => { listing = null; throw err; }));
   M.spellEngine = () => (engine ??= import(ENGINE_URL).then((m) => (E = m)).catch((err) => { engine = null; throw err; }));
   const token = (id) => (id ? globalThis.canvas?.tokens?.get(id) ?? null : null);
 
@@ -31,6 +31,32 @@ globalThis.Marshal ??= {};
     if (M.blastOn?.() && M.blastParts?.(item)) return null;
     return L.sceneFor(item.name);
   };
+
+  /** The files behind a sound: itself when it is a path, what Sequencer knows a key as, or none when the module that brings it is off. */
+  const filesOf = (file) => {
+    if (file.startsWith("modules/")) return globalThis.game?.modules?.get?.(file.split("/")[1])?.active ? [file] : [];
+    const db = globalThis.Sequencer?.Database;
+    if (!db?.entryExists?.(file)) return [];
+    return [db.getEntry(file, { softFail: true })].flat(Infinity).flatMap((e) => e?.getAllFiles?.() ?? e?.file ?? []).flat(Infinity).filter((f) => typeof f === "string");
+  };
+  const heard = new Map(), AGAIN = 300;   // a drawing -> when it was last heard: one cast that draws it many times sounds once
+  /** The short sound of a drawing, on this screen only. The sounds belong to PSFX and 5e Animations; without them it is silent. */
+  M.spellSound = (id, seen = true) => {
+    const snd = S?.soundFor(id), now = Date.now();
+    if (!snd || !seen || M.setting("spellSounds") === false || !globalThis.Sequence || now - (heard.get(id) ?? -AGAIN) < AGAIN) return false;
+    const files = filesOf(snd.file), file = files[Math.floor(Math.random() * files.length)];
+    if (!file) return false;
+    heard.set(id, now);
+    const ms = (s) => Math.round(s * 1000), play = () => {
+      try { new Sequence({ moduleName: M.ID, softFail: true }).sound().file(file).volume(snd.volume).timeRange(ms(snd.from), ms(snd.from + snd.keep)).fadeInAudio(40).fadeOutAudio(Math.min(500, ms(snd.keep) / 3)).locally().play(); } catch (err) { console.warn("Marshal | spell sound", err); }
+    };
+    // Fetched at once, so that a first cast is not late.
+    try { globalThis.foundry?.audio?.AudioHelper?.preloadSound?.(file)?.catch?.(() => {}); } catch { /* it is fetched as it plays */ }
+    if (snd.wait > .02) setTimeout(play, ms(snd.wait)); else play();
+    return true;
+  };
+  /** Whether this screen may see any of it: a creature hidden from a player is not heard either. Pure. */
+  M.spellSeen = (jobs, caster = null) => jobs.some((j) => !j.target || j.target.visible) || !!caster?.visible;
 
   /** Free JB2A clips under the drawing, on this screen only, when Sequencer and the clip are both there. */
   function under(id, style, where) {
@@ -72,14 +98,16 @@ globalThis.Marshal ??= {};
       return true;
     }
     if (spec.at === "wall" && shape?.kind === "circle" && shape.r) {
-      await M.spellEngine();
+      await M.spellEngine(); await E.load?.();
+      M.spellSound(id);
       for (const q of L.ringWalls(shape)) E.play(id, theme, { point: q.mid, shape: q, caster: token(caster) }).catch((err) => console.warn("Marshal | spells", err));
       return true;
     }
     const { T, jobs } = M.spellJobs(spec, { caster: token(caster), targets: (Array.isArray(targets) ? targets : []).map(token).filter(Boolean), point, shape, shots }, L.fromMiddle);
     if (!jobs.length) return false;
-    await M.spellEngine();
+    await M.spellEngine(); await E.load?.();
     if (scene !== canvas.scene?.id) return false;
+    M.spellSound(id, M.spellSeen(jobs, token(caster)));
     under(id, theme, { spots: jobs.map((j) => j.point ?? j.target.center), targets: T.map((t) => t.center), line: shape?.b ? shape : null });
     for (const j of jobs) E.play(id, theme, j).catch((err) => console.warn("Marshal | spells", err));
     return true;
@@ -109,7 +137,8 @@ globalThis.Marshal ??= {};
     if (!target) return;
     const from = mid(was), point = mid({ x: change.x ?? doc.x, y: change.y ?? doc.y });
     if (Math.hypot(point.x - from.x, point.y - from.y) < g / 2) return;
-    await M.spellEngine();
+    await M.spellEngine(); await E.load?.();
+    M.spellSound(jump.id, target.visible);
     E.play(jump.id, jump.style ?? M.spellStyle(), { target, from, point }).catch((err) => console.warn("Marshal | spells", err));
   };
   /** Waits until a token that is about to change size has done so: a drawing begun in the middle would hold it at its old one. */
