@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.42.1 (public beta)
+
+From 0.35.1 a reload is enough. From 0.31.0 or older relaunch the world once. Needs midi-qol.
+
+- **Quicker turns.** The combat tracker was drawn again on every turn, in the sidebar and in its own window. Now that happens only with a legendary creature in the fight, or an offer to take away.
+- **Quicker fight start.** The outlines of the tokens' pictures are read from the pictures themselves, not back from the graphics card, which made the whole screen wait. Videos are read as before.
+
+- **A familiar delivers its master's touch spells.** Target someone out of your reach and cast: if your familiar is next to them, within 100 feet of you and has its reaction, the spell goes through it. Your own spell does the rolling, with your slots and bonuses. If it cannot, you are told why.
+- **An echo swings its fighter's weapons** the same way, melee and ranged, with no button to press first.
+- **Both carry the hero's own.** Select the familiar or echo and its sheet lists the hero's touch spells or weapons; using one there plays the hero's own from where it stands. Works with summons from Chris's Premades and from dnd5e.
+- **Chris's Premades' "Touch" no longer stays behind** after a touch spell without an attack roll, where it stopped the caster's next spell.
+- **Sneak Attack no longer asks for Incapacitated.** Marshal misread "the ally doesn't have the Incapacitated condition". If Mend had put that condition on the feature, it comes off by itself at the next login, and the entry leaves the mend list.
+- Switch: Marshal settings, Watching actions, "Familiars and echoes use the hero's own spells and weapons" (on).
+
+- **Epic Rolls deal their own damage and conditions.** In a roll with a DC, write in its custom label what a failure costs, `Rockfall: 4d10 bludgeoning, half, prone`, or only name a spell or feature, `Fireball 5`. As the roll ends the damage is rolled once and dealt, half on a success only when you wrote half, conditions go on whoever failed, and you get one private card with Undo. Evasion, resist
+- **Your own names** for orders you use often: `Rockfall = 4d10 bludgeoning, half, prone`, in Marshal settings, Epic Rolls.
+- **Big spells become Epic Rolls.** Hold Person, Banishment, a breath weapon and the like open the banner for their save, and midi-qol goes on with the numbers. Players roll their own; one creature waits for the GM's click, several roll themselves. Closing the banner rolls what is left the usual way. Never for concentration or the save repeated each turn, nor past 8 targets.
+- **A switch in the combat tracker** turns that on and off with one click; right-click opens the settings, with lists of spells that always or never open the banner, or every save.
+- A save Spellwright lets a willing ally skip opens no banner and asks for no Legendary Resistance.
+
+- **The conditions' own objects are new too.** All twenty (helm, manacle, coffin nail, effigy, blindfolds, poppies, rose, lur horn, grapnel, rune stone and the rest) are sculpted and inked like the spells' objects. Where they sit and how they move is as it was.
+- **The aura clasps are sculpted to match**: iron and stained glass, or bronze and knotwork. Same places, same size, same colours.
+
+- **Every object in the spell animations is new.** All of them, cantrip to 9th level, are sculpted, lit and inked again in one look, with scars and history on them: chipped blades, a mended goblet, a skull knocker on the door. The movement, timing and sounds are as they were.
+- **Condition looks that share those objects** (bell, hourglass, lock, chain, lantern, candle, dagger, gravestone, robe, rune stone, ice) wear the new art too.
+
+- **Spell animations: Full, Light or Off, on each screen.** Light is for a slower computer: the same art and the same hit, without the glow, the darkening, the camera shake and most of the small sparks. A screen that had spell animations off stays off.
+- **No more hitch as a spell starts.** Every cast worked out the outline of each token near it all over again, which could stop the screen for about a tenth of a second. Outlines are kept now.
+- **The art is ready before the fight.** As creatures join the combat tracker, their spells' drawings are got ready one at a time, out of sight, and kept until the fight is over.
+- **Spell sounds have their own volume**, from 0 to 150, on each screen.
+
+- **The leftover spells of a fight follow their rules too.** Same switch as before: "Run the rules of spells no premade covers".
+- **Walls are solid.** Wall of Force, Wall of Stone, Wall of Ice and the small Forcecage put real walls on the map under their area: nothing walks or shoots through, and stone blocks sight. They go when the spell does, and move if you move the area. For stone and ice the GM gets a card, Break a section: press it and click the part that breaks. Whoever crosses a gap in Wall of Ice meets the cold it
+- **Barriers hold.** Antilife Shell keeps the living out and ends if it is pushed against someone; the barred Forcecage lets nobody in or out on foot; Magic Circle keeps out the kinds you chose. A GM holding Alt moves a token through anyway.
+- **Things you command.** Animate Objects (the 2014 one now asks which objects and makes them), Arcane Hand and Arcane Sword post a card each turn: target a creature, press the button, and they move up and strike. The hand also pushes, grabs and crushes, or stands in the way.
+- **Faithful Hound** bites an enemy beside it as each of its caster's turns starts. **Conjure Elemental** (2024) seizes a creature that starts its turn beside it, and hurts it while it holds. **Tsunami** rolls 50 feet each turn, carries creatures along and loses a die each time.
+- **Acid Arrow** deals its second dose at the end of the target's next turn, and half on a miss. **Plane Shift** (2014) against a foe rolls its save and takes the token off the map. **Wind Wall** turns arrows, bolts and thrown weapons aside. Expeditious Retreat and Feather Fall (2024) show on the token.
+
+- **Fixed: Aura of the Sentinel could count twice on initiative.** When the feature's Active Auras effect has a longer name ("Aura of the Sentinel - Constant"), 0.36.0 did not see it was the same aura and added the bonus on top of it. It is one bonus now, and that module's copy is stopped like the others.
+- A roll made while a token is still gliding uses the place it is going to.
+
+- **Paladin auras without the freeze.** Aura of Protection, Aura of the Sentinel, Aura of Courage and Aura of the Executioner are counted as someone rolls, from where the tokens stand. Walking in or out of one no longer adds and removes effects, which froze the screen for up to half a second each time. The bonus shows in the roll with the aura's name.
+- **Aura clasps.** A paladin's token wears one small clasp on its rim for each aura it gives, always in the same place: Protection blue at the top, the Sentinel green on the right, Courage amber at the bottom, the Executioner red on the left. An ally inside gets one small clasp in the same colours. Iron with stained glass (Gothic) or bronze with coloured knotwork (Nordic), by the "Animation style"
+- While this is on, the copies Chris's Premades, Aura Effects and Active Auras would put on allies for these four auras are stopped. Their other auras, and every aura with a filter or a script of its own, are left to them. Nothing on a character is changed.
+- Switches: "Paladin auras without the slowdown" in Marshal settings, under watching actions, and "Aura clasps" in Configure Settings, each player's own.
+
 ## 0.35.1 (public beta)
 
 From 0.35.0 a reload is enough. From 0.31.0 or older relaunch the world once.

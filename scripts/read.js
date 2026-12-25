@@ -41,11 +41,19 @@ globalThis.Marshal ??= {};
   // turn the clause into a test, a cure or a ban instead ("a creature that has
   // the poisoned condition", "for as long as it is grappled").
   const PROMISE = /\b(is|are|be|becomes?|falls?|knocked|has|have|gains?|rendered|left)\b/;
-  const BLOCK = /\b(if|while|unless|whenever|when|already|not|never|can't|cannot|isn't|aren't|immune|immunity|against|being|ends?|ending|ended|removes?|removing|cures?|suppress(?:es|ed|ing)?|can be|instead|that is|who is|which is|that are|who are|that has|who has|which has|that have|who have|which have|as long as|so long as|longer|other than|except)\b/;
+  // 0.42.0: "the ally doesn't have the Incapacitated condition" (Sneak Attack) names a condition nobody gets.
+  const BLOCK = /\b(if|while|unless|whenever|when|already|not|never|can't|cannot|isn't|aren't|wasn't|weren't|don't|doesn't|didn't|hasn't|haven't|won't|lacks?|lacking|without|neither|nor|immune|immunity|against|being|ends?|ending|ended|removes?|removing|cures?|suppress(?:es|ed|ing)?|can be|instead|that is|who is|which is|that are|who are|that has|who has|which has|that have|who have|which have|as long as|so long as|longer|other than|except)\b/;
   const JOINER = /^\s*(?:,|and|or|,\s*and|,\s*or|and also|and is|and it is)\s*$/;
   const CHOICE = new RegExp(`\\b(?:${M.CONDITIONS.join("|")})\\b,? or (?:the |be |become )?\\b(?:${M.CONDITIONS.join("|")})\\b`);
   const SAVE_WORD = /\b(saving throws?|saves?)\b/;
   const FAIL_WORD = /\bfail(?:s|ed|ure|ing)?\b/;
+
+  /** Does the text only say a condition is absent ("doesn't have the Incapacitated condition"), and never promise it? Pure. */
+  M.onlyAbsent = (html, condition, opts) => {
+    if (!M.CONDITIONS.includes(condition)) return false;
+    const absent = new RegExp(`\\b(?:don't|doesn't|didn't|hasn't|haven't|isn't|aren't|not|lacks?|without)\\b[^.;:,]{0,40}\\b${condition}\\b`, "i");
+    return absent.test(M.plainText(html)) && !M.promisedConditions(html, opts).some((p) => p.condition === condition);
+  };
 
   /**
    * The conditions a text promises.

@@ -120,6 +120,7 @@ globalThis.Marshal ??= {};
       read++;
       const rows = [];
       for (const item of actor.items) {
+        if (item.flags?.[M.ID]?.loan) continue; // 0.42.0: a copy a familiar or echo carries (deliver.js)
         if (![...(item.system?.activities ?? [])].length) continue;
         const facts = summary(item);
         // 0.23.0: a feature a script runs is left alone, and counted when its text would otherwise have been listed.

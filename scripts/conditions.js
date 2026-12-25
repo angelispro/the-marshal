@@ -94,6 +94,7 @@ globalThis.Marshal ??= {};
     if (!game.user?.isGM) return false;
     try { return !!game.keyboard?.isModifierActive?.(foundry.helpers?.interaction?.KeyboardManager?.MODIFIER_KEYS?.ALT ?? "Alt"); } catch { return false; }
   };
+  M.gmOverride = overridden;
   const tokenOf = (actor) => actor?.token?.object ?? actor?.getActiveTokens?.()[0] ?? null;
   const cname = (id) => { const s = CONFIG.statusEffects?.find?.((e) => e.id === id); return s?.name ? game.i18n.localize(s.name) : id; };
 
@@ -149,7 +150,8 @@ globalThis.Marshal ??= {};
       M.sayWhy(doc, M.t("MARSHAL.Rule.NoSpeed", { name: doc.name, condition: cname(stuck) }), M.t("MARSHAL.Rule.NoSpeedShort", { condition: cname(stuck) }));
       return false;
     }
-    if (actor.statuses?.has?.("frightened") && doc.parent) {
+    // 0.36.0: inside an ally's Aura of Courage, fright has no hold (auras.js).
+    if (actor.statuses?.has?.("frightened") && doc.parent && !M.auraFor?.(actor, "courage")) {
       const sources = M.sourcesOf(actor, "frightened", find);
       if (!sources.length) return true;
       const size = doc.parent.grid?.size ?? 100;

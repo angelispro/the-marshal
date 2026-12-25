@@ -44,11 +44,15 @@ globalThis.Marshal ??= {};
       if (mod) mod.api = { fights: () => M.setting("fights") ?? [], seen: () => M.seenView(M.seen()).kinds, dryRun: (scope = "scene") => M.dryRun(scope), hostsAfterFight: (combat) => M.hostsAfterFight(combat), legendaryOn: () => M.setting("legend") === true, motion: { demo: (name, token, options) => M.omenDemo(name, token, options), names: [...M.OMEN_NAMES] }, spells: M.spellsApi() };
       game.socket.on(M.SOCKET, M.onSocket);
       M.guard("spellLooks", M.spellsReady)();
+      // 0.41.0: orders on an Epic Roll (epic.js).
+      M.guard("epic", M.epicReady)();
       if (game.user.isGM && !game.modules.get("midi-qol")?.active) ui.notifications?.warn?.(game.i18n.localize("MARSHAL.NeedsMidi"));
       // After the other modules' ready hooks, so their settings are there to read.
       // 0.18.0: a world new to Marshal gets the quieter start before the welcome card marks it as run.
       setTimeout(async () => {
         try { await M.quietStart(); await M.welcome(); await M.setupAtLogin(); } catch (err) { console.warn("Marshal | login", err); }
+        // 0.42.0: a condition mended onto Sneak Attack by a misreading comes off again (mend.js).
+        await g("watch", M.sweepMisread)();
         // 0.21.1: classes brought up to the book by themselves, once each.
         try { await M.classAutoRun?.(); } catch (err) { console.warn("Marshal | class check", err); }
       }, 2500);
@@ -60,6 +64,8 @@ globalThis.Marshal ??= {};
     // 0.20.0: a potion drunk is a bonus action, a potion given an action. midi-qol reads both just after this hook.
     Hooks.on("midi-qol.preTargeting", g("potions", (data) => M.onPotionPreTargeting(data)));
     Hooks.on("dnd5e.preUseActivity", (activity) => { g("potions", M.onPotionPreUse)(activity); return true; });
+    // 0.42.0: familiar and echo (deliver.js). Before the drawn spells, so those start from the right token.
+    M.registerDeliver(g);
     // 0.22.0: Chris's Premades' Eldritch Blast cast cleanly (eldritch.js): its own hook, as it stops the cast to run the beams.
     Hooks.on("dnd5e.preUseActivity", (activity) => { try { return M.onBlastPreUse(activity); } catch (err) { M.failed("eldritch", err); return true; } });
     // 0.25.0: condition rules (conditions.js): a creature that cannot act uses nothing; a charmed one spares its charmer.
@@ -69,6 +75,8 @@ globalThis.Marshal ??= {};
     Hooks.on("preCreateActiveEffect", (effect) => { g("spellLooks", M.onSpellEffectMade)(effect); });
     Hooks.on("createActiveEffect", (effect) => { g("conditions", M.onConditionEffect)(effect); g("spellLooks", M.onSpellEffect)(effect); });
     // 0.28.0: drawn spells (spell-looks.js). The midi-qol hooks can cancel a cast, so neither ever returns anything.
+    Hooks.on("createCombatant", (combatant) => { g("spellLooks", M.onSpellJoin)(combatant); });
+    Hooks.on("deleteCombat", () => { g("spellLooks", M.onSpellFightOver)(); });
     Hooks.on("midi-qol.targetingComplete", (workflow) => { g("spellLooks", M.onSpellTargeting)(workflow); });
     Hooks.on("midi-qol.preWaitForAttackRoll", (workflow) => { g("spellLooks", M.onSpellRoll)(workflow); });
     Hooks.on("midi-qol.postCleanup", (workflow) => { g("spellLooks", M.onSpellDone)(workflow); });
@@ -80,6 +88,10 @@ globalThis.Marshal ??= {};
     Hooks.on("AutomatedAnimations-WorkflowStart", g("eldritch", (data) => { M.onBlastAnimation(data); }));
     // 0.33.0: the rules of spells no premade covers (spell-rules.js, spell-rules-list.js).
     M.registerSpellRules(g);
+    // 0.36.0: four paladin auras, counted at the roll and shown as clasps on the token's rim (auras.js).
+    M.registerAuras(g);
+    // 0.41.0: a big spell's saves go to Epic Rolls' banner (epic-saves.js); it only sets the workflow up, midi-qol waits on the saves.
+    Hooks.on("midi-qol.preCheckSaves", (workflow) => { g("epic", M.onEpicSaves)(workflow); });
     // A failed save can be turned by Legendary Resistance; midi-qol waits for the answer.
     Hooks.on("midi-qol.postCheckSaves", g("legres", (workflow) => M.onPostCheckSaves(workflow)));
     // midi-qol rolls an NPC's save on the GM's screen; the time is the proof a save is pending (M.legresPending).
@@ -94,6 +106,7 @@ globalThis.Marshal ??= {};
         M.dressTracker(app, html);
         const root = typeof html?.querySelector === "function" ? html : html?.[0];
         if (root && game.user.isGM) M.dressDifficulty(app, root);
+        if (root) M.dressEpicSwitch(root);
       } catch (err) { console.warn("Marshal | tracker", err); }
     });
     // 0.25.4: the tracker pops out as a fight starts (or on a reload during one) and closes with it.
@@ -133,6 +146,8 @@ globalThis.Marshal ??= {};
         // 0.18.0: one press at a time on a card (M.press), with a plain message if it fails.
         M.press(message.id, () => (what === "sweep" || what === "unsweep" ? M.onSweepButton(message, what) : M.onNoteButton(message, what)));
       });
+      // 0.41.0: Apply and Undo on an Epic Roll's card.
+      html.querySelector?.("[data-mar-epic]")?.addEventListener("click", (event) => { const what = event.currentTarget.dataset.marEpic; M.press(`${message.id}.epic`, () => M.onEpicButton(message, what)); });
       // 0.25.0: Stand up, for whoever plays the prone creature.
       html.querySelector?.("[data-mar-stand]")?.addEventListener("click", (event) => { const uuid = event.currentTarget.dataset.marStand; M.press(`${message.id}.stand`, () => M.onStandUp(message, uuid)); });
       html.querySelector?.("[data-mar-shots]")?.addEventListener("click", (event) => { const what = event.currentTarget.dataset.marShots; M.press(`${message.id}.shots`, () => M.onShotsButton(message, what)); });

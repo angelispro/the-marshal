@@ -6,7 +6,7 @@
 // textures redrawn from the additive layer (no filter ever runs at screen size).
 import { spawn, spawnBack, kill } from "./lib.js";
 import { GLOW, GLOW_PAD, glowSize, capShake } from "./frame.js";
-import { rimTexture } from "./rim.js";
+import { rimTake, rimGive } from "./rim.js";
 
 // copyFrom takes p.raw when there is one: a copy of a token's picture copying its scale (moments.js __fit).
 export const pt = (x, y) => ({ x, y, set(a, b = a) { this.x = a; this.y = b; return this; }, copyFrom(p) { const q = p?.raw ?? p; this.x = q.x; this.y = q.y; return this; } });
@@ -104,14 +104,18 @@ export class LiveStage {
   /**
    * B: the moments bundle (B.Stage is the review stage kit). frame: frameFor(...). cast: { key: Ref } for st.token().
    * anchor: the token whose height the floor layer takes. glow: draw the two glow layers (off for a test or a dry build).
+   * light: for a slow screen: no glow, no dark wash, no camera nudge, and a third of the small sparks.
    */
-  constructor(B, { frame, cast = {}, anchor = null, glow = true, elevation = null } = {}) {
+  constructor(B, { frame, cast = {}, anchor = null, glow = true, elevation = null, light = false } = {}) {
     const S = B.Stage.Stage.prototype;
     this.live = true; this.B = B;
     // A light (additive or screen) copy of a real token's picture is drawn from the picture's outline (rim.js), so it is a
     // glow round the art, never a solid tinted copy showing through a transparent token. Dark copies keep the picture.
     this.rims = new Map();
-    this.sprite = (t, layer, o = {}) => S.sprite.call(this, (o.add || o.screen) && this.isTokenPicture(t) ? this.rimOf(t) : t, layer, o);
+    // Light: a scene still moves every spark it made, but two in three stand in a container that is never drawn.
+    const small = light ? [B.Stage.T.ember(), B.Stage.T.streak()] : null, spare = light ? new PIXI.Container() : null; let sparks = 0;
+    this.light = light; this.spare = spare;
+    this.sprite = (t, layer, o = {}) => S.sprite.call(this, (o.add || o.screen) && this.isTokenPicture(t) ? this.rimOf(t) : t, small?.includes(t) && sparks++ > 5 && sparks % 3 ? spare : layer, o);
     this.size = S.size; this.bolt = S.bolt;
     this.frame = frame; this.k = frame.k; this.cast = cast; this.toks = {}; this.refs = [];
     // st.world: the look's own over-the-map pieces go on the effect layer; the campaign page's scene dressing (a dusk
@@ -135,7 +139,7 @@ export class LiveStage {
     this.front.addChild(this.fxN, this.fxA);
     this.glows = [];
     const R = canvas.app?.renderer;
-    if (glow && R && PIXI.RenderTexture?.create) {
+    if (glow && !light && R && PIXI.RenderTexture?.create) {
       for (const g of GLOW) {
         const { width, height } = glowSize(g);
         const rt = PIXI.RenderTexture.create({ width, height, resolution: 1 }), rt2 = PIXI.RenderTexture.create({ width, height, resolution: 1 });
@@ -156,9 +160,9 @@ export class LiveStage {
   fig(key, kind, col, x, y, r = 54) { return this.token(key, kind, col, x, y, r); }
   /** Whether a texture is one of the real tokens' pictures this stage plays with. */
   isTokenPicture(t) { return !!t && t !== PIXI.Texture?.EMPTY && (this.refs.some((r) => r.token && r.texture === t) || (canvas.tokens?.placeables ?? []).some((k) => k?.mesh?.texture === t)); }
-  /** The outline texture of a token's picture, worked out once for this beat. */
-  rimOf(t) { if (!this.rims.has(t)) this.rims.set(t, rimTexture(t)); return this.rims.get(t); }
-  dim(v) { this.dimV = v; }
+  /** The outline texture of a token's picture, held for this scene. */
+  rimOf(t) { if (!this.rims.has(t)) this.rims.set(t, rimTake(t)); return this.rims.get(t); }
+  dim(v) { this.dimV = this.light ? 0 : v; }
   ripple() { /* the map ripple is left out on the canvas: too costly for what it adds (as in every earlier port) */ }
   shake(amp, s) { this.shakeAmp = amp; this.shakeS = s; }
   /** After the look drew a frame: token writes, the dark wash, the glow, the camera nudge. glow false keeps last frame's. */
@@ -177,7 +181,7 @@ export class LiveStage {
       try { this.fxA.updateTransform?.(); } catch { /* next frame */ }
     }
     this.drawn++;
-    const px = shake ? capShake(this.shakeAmp, this.k) : 0;
+    const px = shake && !this.light ? capShake(this.shakeAmp, this.k) : 0;
     this.nudge(px ? Math.sin(this.shakeS * 93) * px : 0, px ? Math.cos(this.shakeS * 71) * px * 0.7 : 0);
   }
   /**
@@ -205,8 +209,8 @@ export class LiveStage {
     this.dressing = [];
     for (const t of Object.values(this.cloudRT ?? {})) { try { t.destroy(true); } catch { /* gone */ } }
     this.cloudRT = null;
-    for (const t of this.rims.values()) { try { if (t && t !== PIXI.Texture?.EMPTY) t.destroy(true); } catch { /* gone */ } }
+    for (const t of this.rims.keys()) rimGive(t);
     this.rims.clear();
-    kill(this.back); kill(this.front);
+    kill(this.spare); kill(this.back); kill(this.front);
   }
 }

@@ -20,6 +20,12 @@ globalThis.Marshal ??= {};
   /** Whether this table draws spells. */
   M.spellsOn = () => !M.spellsElsewhere() && M.spellStyle() !== null;
 
+  M.SPELL_DETAIL = Object.freeze(["full", "light", "off"]);
+  /** How much of a drawn spell this screen shows: "full", "light" or "off". */
+  M.spellDetail = () => { const v = M.setting("spellDetail"); return M.SPELL_DETAIL.includes(v) ? v : "full"; };
+  /** How loud the spell sounds are on this screen: 1 is as made, 0 is silent. */
+  M.spellLoud = () => { const v = Number(M.setting("spellVolume")); return Number.isFinite(v) ? Math.max(0, Math.min(150, v)) / 100 : 1; };
+
   /** The list of drawn spells, read once. */
   M.spellList = () => (listing ??= Promise.all([import(LIST_URL), import(SOUND_URL)]).then(([m, s]) => { S = s; return (L = m); }).catch((err) => { listing = null; throw err; }));
   M.spellEngine = () => (engine ??= import(ENGINE_URL).then((m) => (E = m)).catch((err) => { engine = null; throw err; }));
@@ -44,11 +50,13 @@ globalThis.Marshal ??= {};
   M.spellSound = (id, seen = true) => {
     const snd = S?.soundFor(id), now = Date.now();
     if (!snd || !seen || M.setting("spellSounds") === false || !globalThis.Sequence || now - (heard.get(id) ?? -AGAIN) < AGAIN) return false;
+    const loud = M.spellLoud();
+    if (!loud) return false;
     const files = filesOf(snd.file), file = files[Math.floor(Math.random() * files.length)];
     if (!file) return false;
     heard.set(id, now);
     const ms = (s) => Math.round(s * 1000), play = () => {
-      try { new Sequence({ moduleName: M.ID, softFail: true }).sound().file(file).volume(snd.volume).timeRange(ms(snd.from), ms(snd.from + snd.keep)).fadeInAudio(40).fadeOutAudio(Math.min(500, ms(snd.keep) / 3)).locally().play(); } catch (err) { console.warn("Marshal | spell sound", err); }
+      try { new Sequence({ moduleName: M.ID, softFail: true }).sound().file(file).volume(Math.min(1, snd.volume * loud)).timeRange(ms(snd.from), ms(snd.from + snd.keep)).fadeInAudio(40).fadeOutAudio(Math.min(500, ms(snd.keep) / 3)).locally().play(); } catch (err) { console.warn("Marshal | spell sound", err); }
     };
     // Fetched at once, so that a first cast is not late.
     try { globalThis.foundry?.audio?.AudioHelper?.preloadSound?.(file)?.catch?.(() => {}); } catch { /* it is fetched as it plays */ }
@@ -87,11 +95,11 @@ globalThis.Marshal ??= {};
 
   /** Draws a cast on this screen. Every player's own screen does this for itself. */
   M.spellLocal = async ({ id, style, scene, caster, targets = [], point = null, shape = null, shots = 0, kept = false } = {}) => {
-    if (!M.spellsOn() || M.calm() || !M.fxLiveOk() || M.setting("spellLooks") === false || scene !== canvas.scene?.id) return false;
+    if (!M.spellsOn() || M.calm() || !M.fxLiveOk() || M.spellDetail() === "off" || scene !== canvas.scene?.id) return false;
     await M.spellList();
     const spec = Object.hasOwn(L.SPELLS, id ?? "") ? L.SPELLS[id] : null;
     if (!spec) return false;
-    const theme = style === "nordic" ? "nordic" : "gothic";
+    const theme = style === "nordic" ? "nordic" : "gothic", light = M.spellDetail() === "light";
     // A teleport waits for the token itself to be moved (M.onSpellMoved).
     if (spec.at === "jump") {
       for (const k of spec.aimed ? (Array.isArray(targets) ? targets : []) : [caster]) if (token(k)) armed.set(k, { id, style: theme, kept: !!kept, until: Date.now() + ARMED });
@@ -100,7 +108,7 @@ globalThis.Marshal ??= {};
     if (spec.at === "wall" && shape?.kind === "circle" && shape.r) {
       await M.spellEngine(); await E.load?.();
       M.spellSound(id);
-      for (const q of L.ringWalls(shape)) E.play(id, theme, { point: q.mid, shape: q, caster: token(caster) }).catch((err) => console.warn("Marshal | spells", err));
+      for (const q of L.ringWalls(shape)) E.play(id, theme, { point: q.mid, shape: q, caster: token(caster), light }).catch((err) => console.warn("Marshal | spells", err));
       return true;
     }
     const { T, jobs } = M.spellJobs(spec, { caster: token(caster), targets: (Array.isArray(targets) ? targets : []).map(token).filter(Boolean), point, shape, shots }, L.fromMiddle);
@@ -108,8 +116,8 @@ globalThis.Marshal ??= {};
     await M.spellEngine(); await E.load?.();
     if (scene !== canvas.scene?.id) return false;
     M.spellSound(id, M.spellSeen(jobs, token(caster)));
-    under(id, theme, { spots: jobs.map((j) => j.point ?? j.target.center), targets: T.map((t) => t.center), line: shape?.b ? shape : null });
-    for (const j of jobs) E.play(id, theme, j).catch((err) => console.warn("Marshal | spells", err));
+    if (!light) under(id, theme, { spots: jobs.map((j) => j.point ?? j.target.center), targets: T.map((t) => t.center), line: shape?.b ? shape : null });
+    for (const j of jobs) E.play(id, theme, { ...j, light }).catch((err) => console.warn("Marshal | spells", err));
     return true;
   };
 
@@ -132,14 +140,14 @@ globalThis.Marshal ??= {};
     if (!jump || !was) return;
     armed.delete(doc.id);
     if (back && gone.flags.cat && M.spellsOn()) { M.hushSpell({ cat: gone.flags.cat }); M.unhushSpell({ cat: gone.flags.cat }, 5000); }   // its own picture of the return
-    if (!M.spellsOn() || M.calm() || !M.fxLiveOk() || M.setting("spellLooks") === false) return;
+    if (!M.spellsOn() || M.calm() || !M.fxLiveOk() || M.spellDetail() === "off") return;
     const target = token(doc.id), g = canvas.grid?.size || 100, mid = (p) => ({ x: p.x + (doc.width ?? 1) * g / 2, y: p.y + (doc.height ?? 1) * g / 2 });
     if (!target) return;
     const from = mid(was), point = mid({ x: change.x ?? doc.x, y: change.y ?? doc.y });
     if (Math.hypot(point.x - from.x, point.y - from.y) < g / 2) return;
     await M.spellEngine(); await E.load?.();
     M.spellSound(jump.id, target.visible);
-    E.play(jump.id, jump.style ?? M.spellStyle(), { target, from, point }).catch((err) => console.warn("Marshal | spells", err));
+    E.play(jump.id, jump.style ?? M.spellStyle(), { target, from, point, light: M.spellDetail() === "light" }).catch((err) => console.warn("Marshal | spells", err));
   };
   /** Waits until a token that is about to change size has done so: a drawing begun in the middle would hold it at its old one. */
   const settled = async (t) => {
@@ -358,13 +366,52 @@ globalThis.Marshal ??= {};
   M.spellsStop = () => { try { E?.stopAll(); } catch (err) { console.warn("Marshal | spells", err); } };
   /** At ready: the list first, so the first cast is known; the drawings a little later, out of the way of loading. */
   M.spellsReady = async () => {
+    // Until 0.37.0 the choice was only on or off: a screen that had it off stays off.
+    if (M.setting("spellLooks") === false) { await game.settings.set(M.ID, "spellDetail", "off"); await game.settings.set(M.ID, "spellLooks", true); }
     if (M.spellsElsewhere()) {
       if (game.user.isGM) ui.notifications?.info?.(M.t("MARSHAL.Spells.Elsewhere"));
       return;
     }
     await M.spellList();
-    if (M.setting("spellLooks") === false || M.calm() || !M.spellsOn()) return;
-    setTimeout(() => M.spellEngine().then((m) => m.load()).catch((err) => M.failed("spellLooks", err)), 4000);
+    if (M.spellDetail() === "off" || M.calm() || !M.spellsOn()) return;
+    setTimeout(() => M.spellEngine().then((m) => m.load()).then(() => M.spellsWarm(game.combat)).catch((err) => M.failed("spellLooks", err)), 4000);
+  };
+
+  // 0.38.0: the art is got ready before the fight. The first time a drawing plays, its art is painted and handed to the
+  // graphics card, which can be felt as a hitch; done as the creatures join the tracker, nobody notices.
+  const MAX_WARM = 40;
+  /** The drawings the creatures of a fight can cast, each once: prepared spells and cantrips before the rest. Pure but for the list. */
+  M.spellsOf = (actors) => {
+    const first = new Set(), rest = new Set();
+    for (const a of actors) for (const i of a?.items ?? []) {
+      const id = i.type === "spell" ? M.spellIdOf(i) : null;
+      if (id) (i.system?.level === 0 || Number(i.system?.prepared ?? i.system?.preparation?.prepared ?? 1) ? first : rest).add(id);
+    }
+    return [...new Set([...first, ...rest])].slice(0, MAX_WARM);
+  };
+  let warming = null, again = null;
+  M.spellsWarm = async (combat) => {
+    if (!combat || !M.spellsOn() || M.calm() || !M.fxLiveOk() || M.spellDetail() === "off") return 0;
+    if (warming) { again = combat; return 0; }
+    let n = 0;
+    warming = (async () => {
+      await M.spellList(); await M.spellEngine();
+      const theme = M.spellStyle();
+      await E.warmTokens([...combat.combatants].map((c) => c.token?.object).filter(Boolean));
+      for (const id of M.spellsOf([...combat.combatants].map((c) => c.actor))) { if (M.spellDetail() === "off" || !globalThis.canvas?.ready) break; if (await E.warm(id, theme)) n++; }
+    })();
+    try { await warming; } finally { warming = null; }
+    if (again) { const next = again; again = null; n += await M.spellsWarm(next); }
+    return n;
+  };
+  /** The last fight on this map is over: its art may go. */
+  M.onSpellFightOver = () => { if (![...(game.combats ?? [])].some((c) => !c.scene || c.scene.id === globalThis.canvas?.scene?.id)) E?.letGo(); };
+  let soon = null;
+  /** A creature joined the tracker: once the last of them is in, their spells are got ready. */
+  M.onSpellJoin = (combatant) => {
+    const combat = combatant?.combat ?? combatant?.parent;
+    if (!combat || combat.scene && combat.scene.id !== globalThis.canvas?.scene?.id) return;
+    clearTimeout(soon); soon = setTimeout(() => M.guard("spellLooks", M.spellsWarm)(combat), 1500);
   };
   M.spellsApi = () => ({ play: M.castSpellLook, list: async () => Object.keys((await M.spellList()).SPELLS), stop: M.spellsStop, count: () => E?.count?.() ?? 0 });
 })();

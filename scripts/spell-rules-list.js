@@ -142,7 +142,7 @@ globalThis.Marshal ??= {};
     } };
   add("fear", { to: "failed", fx: { name: "Fear", st: "frightened", text: "Drops what it holds and must Dash away. Saves again at the end of a turn out of the caster's sight." }, turn: { end: async (c) => { if (c.on && c.token && !MidiQOL.canSee(c.on, c.token)) await M.ruleResist(c, "wis"); } } });
   add("haste", { act: /^(?!apply)/i, to: "targets", fx: { name: "Hasted", ch: [sys("attributes.ac.bonus", 2), midi("advantage.ability.save.dex"), ...MOVES.map((m) => sys(`attributes.movement.${m}`, 2, 1))], text: "One more action each turn: one weapon attack, Dash, Disengage, Hide or Use an Object." }, gone: (c, e) => { const t = c.on; if (t?.actor && e.name === "Hasted") return M.ruleFx(c, t, { name: "Lethargic", st: "incapacitated", immune: [], link: false, dur: 2 * ROUND, end: ["turnEnd"], ch: STILL }); } });
-  add("magic-circle", { strip: true, pick: { ...TYPES, all: "All of them" }, do: async (c) => { const d = c.template && fromUuidSync(c.template, { strict: false }); if (d) { await d.setFlag("the-marshal", "zone", { pick: c.pick }); await M.ruleAuras(); } },
+  add("magic-circle", { bar: { who: (c, t) => !!c.data.pick && isType(t, ...(c.data.pick === "all" ? OUTSIDERS : [c.data.pick])) }, strip: true, pick: { ...TYPES, all: "All of them" }, do: async (c) => { const d = c.template && fromUuidSync(c.template, { strict: false }); if (d) { await d.setFlag("the-marshal", "zone", { pick: c.pick }); await M.ruleAuras(); } },
     zone: { inside: (c) => (c.data.pick ? { name: "Magic Circle", immune: [], ch: [midi("grants.disadvantage.attack.all", from(c.data.pick === "all" ? OUTSIDERS : [c.data.pick]))], text: "The chosen creatures attack those inside with disadvantage and cannot charm, frighten or possess them." } : null) } });
   const resist = { acid: "Acid", cold: "Cold", fire: "Fire", lightning: "Lightning", thunder: "Thunder" };
   add("protection-from-energy", { to: "targets", pick: resist, fx: (c) => ({ name: `Protection from ${resist[c.pick]}`, ch: [sys("traits.dr.value", c.pick)] }) });
@@ -281,6 +281,120 @@ globalThis.Marshal ??= {};
     } } });
   add("time-stop", { "2014": { to: "self", do: async (c) => { const n = await M.ruleRoll(c, "1d4 + 1", "turns in a row"); await M.ruleFx(c, c.token, { name: `Time Stop (${n} turns)`, dur: n * ROUND, k: "stop", data: { n } }); } } });
   add("weird", { "2014": { to: "failed", noDamage: true, fx: (c) => ({ name: "Weird", st: "frightened", ot: end(c, "wis", "Weird", "damageRoll=4d10,damageType=psychic,saveDamage=nodamage") }) }, "2024": { act: /^(?!end of)/i, to: "failed", fx: (c) => ({ name: "Weird", st: "frightened", ot: end(c, "wis", "Weird", "damageRoll=5d10,damageType=psychic,saveDamage=nodamage") }) } });
+
+  // ---- 0.37.0: the leftover spells of a fight ----
+  // The second dose lands at the end of the target's next turn: a turn already running when it was hit does not count.
+  add("acid-arrow", { act: /^(cast and attack|cast|attack|)$/i, alone: true, strip: true, to: "hits",
+    fx: (c, t) => ({ name: "Acid Arrow", immune: [], link: false, dur: 3 * ROUND, k: "acid", data: { wait: !!game.combat?.started && game.combat.combatant?.tokenId === t.id } }),
+    do: async (c) => { for (const t of c.targets) if (!c.hits.includes(t)) await M.ruleHurt(c, t, Math.floor((await M.ruleRoll(c, `${4 + c.up}d4`, `a miss, half to ${t.name}`)) / 2), "acid"); },
+    turn: { end: async (c, e) => { if (c.k !== "acid" || !c.on) return; if (c.data.wait) return void (await e.setFlag("the-marshal", "spellRule.data", { wait: false })); await e.delete(); await M.ruleHurt(c, c.on, await M.ruleRoll(c, `${2 + c.up}d4`, `lingering acid on ${c.on.name}`), "acid"); } } });
+  L["melfs-acid-arrow"] = L["acid-arrow"];
+  add("expeditious-retreat", { "2024": { to: "self", fx: { dur: 600, text: "Can take the Dash action as a bonus action." } } });
+  add("feather-fall", { "2024": { to: "targets", fx: { dur: MIN, text: "Falls 60 feet a round and takes no damage on landing." } } });
+  add("wind-wall", { arrows: true });
+  const living = (c, t) => !isType(t, "undead", "construct");
+  add("antilife-shell", { to: "none", bar: { ft: 10, who: living }, aura: { ft: 10 } });
+
+  // A wall on the map that stops movement and shots while its area is there.
+  add("wall-of-force", { wall: {} });
+  add("wall-of-stone", { wall: { sight: true, light: true, breaks: "A 10 foot section breaks when it takes 180 damage (30 for each inch of thickness, AC 15). Press, then click that section." } });
+  add("wall-of-ice", { act: /^(?!frigid)/i, wall: { cold: true, breaks: "A 10 foot section breaks at 30 damage (AC 12; fire counts double). Press, then click that section. Whoever walks through the gap meets the cold it leaves." },
+    cold: (c) => ({ save: "con", damage: [[`${5 + c.up}d6`, "cold"]], name: `${c.item.name} (frigid air)` }) });
+  // The barred cage lets spells through, so it is a barrier; the smaller box is solid.
+  const side = (doc) => (doc.t === "rect" ? doc.distance / Math.SQRT2 : doc.distance), box = (doc) => side(doc) <= 11;
+  add("forcecage", { noRoll: true, wall: (doc) => (box(doc) ? {} : null), bar: { out: true, when: (doc) => !box(doc) } });
+
+  // The hound holds its place and bites one enemy beside it as each of its caster's turns starts.
+  const foe = (c, t) => t.actor && t !== c.token && t.document.disposition === -(c.token?.document.disposition ?? 1) && hp(t)?.value > 0 && !t.document.hidden;
+  const beside = (c, place, ft) => canvas.tokens.placeables.filter((t) => foe(c, t) && M.squaresApart(place, t.document, canvas.grid.size, canvas.grid.distance) <= ft).sort((a, b) => hp(a).value - hp(b).value)[0];
+  add("faithful-hound", { noAim: true, keep: true, to: "none", noRoll: true, noDamage: true,
+    "2014": { ask: async (c) => (await M.rulePoint(`${c.item.name}: click where the hound stands. Escape puts it beside you.`)) ?? { x: c.token.center.x + canvas.grid.size, y: c.token.center.y },
+      do: async (c) => { const s = canvas.grid.getSnappedPoint({ x: c.asked.x, y: c.asked.y }, { mode: CONST.GRID_SNAPPING_MODES.CENTER }), d = await M.ruleCircle(c, s, 5); await M.ruleFx(c, c.token, { name: "Faithful Hound", dur: 8 * HOUR, k: "hound", data: { doc: d?.id } }); },
+      gone: async (c) => { const d = canvas.scene.templates.get(c.data.doc); if (d) await d.delete(); } },
+    "2024": { summon: true, do: (c) => M.ruleFx(c, c.token, { name: "Faithful Hound", dur: 8 * HOUR, k: "hound" }), gone: (c) => dismiss(c) },
+    turn: { start: async (c, e) => {
+      if (c.k !== "hound") return;
+      const g = canvas.grid.size, d = c.old ? canvas.scene.templates.get(c.data.doc) : null, tok = c.old ? null : M.ruleSummons(c)[0], place = d ? { x: d.x - g / 2, y: d.y - g / 2 } : tok?.document;
+      if (!place) return void (await e.delete());
+      const t = beside(c, place, 5); if (!t) return;
+      await M.ruleSub(c, [t], c.old ? { attack: "melee", damage: [["4d8", "piercing"]], name: `${c.item.name} (bite)` } : { save: "dex", half: false, damage: [["4d8", "force"]], name: `${c.item.name} (bite)` });
+    } } });
+  /** What a spell put on the map goes, with any actor Marshal made for it. */
+  const dismiss = async (c) => {
+    // midi-qol clears dnd5e's own summons a moment after concentration ends: only what is left then is ours to clear.
+    await new Promise((r) => setTimeout(r, 1200));
+    const l = M.ruleSummons(c).map((t) => t.id).filter((id) => canvas.scene.tokens.has(id)); if (l.length) await canvas.scene.deleteEmbeddedDocuments("Token", l).catch(() => null); for (const a of game.actors.filter((x) => x.flags?.["the-marshal"]?.made === c.item.uuid)) await a.delete(); };
+
+  // Things a caster orders about: the first blow as it appears, then a card each turn.
+  const farOff = (c, what, t) => M.ruleSay(c, `${what} cannot reach ${esc(t.name)} this turn.`);
+  const blade = async (c) => { const s = M.ruleSummons(c)[0], t = c.targets[0]; if (!s || !t) return; if (!(await M.ruleDrive(s, t, c.old ? 20 : 30))) return farOff(c, "The sword", t); await M.ruleSub(c, [t], { attack: "melee", damage: [c.old ? ["3d10", "force"] : [`4d12 + ${c.mod}`, "force"]] }); };
+  add("arcane-sword", { summon: true, to: "none", do: blade, gone: (c) => dismiss(c), again: { dur: MIN, text: "Use a bonus action to send the sword at your target and strike.", do: blade } });
+  const FIST = { fist: "Clenched Fist", push: "Forceful Hand", grasp: "Grasping Hand", shield: "Interposing Hand" };
+  const smaller = (t) => ["tiny", "sm", "med"].includes(t.actor.system.traits.size);
+  const wrestle = async (c, t) => { const a = await new Roll(`${smaller(t) ? "2d20kh" : "1d20"} + 8`).evaluate(), s = t.actor.system.skills, b = await new Roll(`1d20 + ${Math.max(s?.ath?.total ?? t.actor.system.abilities.str.mod, s?.acr?.total ?? t.actor.system.abilities.dex.mod)}`).evaluate(), ok = a.total > b.total; await M.ruleSay(c, `The hand ${a.total}, ${esc(t.name)} ${b.total}: ${ok ? "the hand wins" : "it holds its ground"}.`); return ok; };
+  const hand = async (c) => {
+    const s = M.ruleSummons(c)[0], t = c.targets[0]; if (!s || !t || !c.pick) return;
+    if (!(await M.ruleDrive(s, t, 60))) return farOff(c, "The hand", t);
+    if (c.pick === "shield") return M.ruleSay(c, `The hand stands between ${esc(c.caster.name)} and ${esc(t.name)}: half cover.`);
+    if (c.pick === "fist") return void (await M.ruleSub(c, [t], { attack: "melee", damage: [[`${(c.old ? 4 : 5) + 2 * c.up}d8`, "force"]], name: `${c.item.name} (fist)` }));
+    if (c.pick === "push") { const won = c.old ? await wrestle(c, t) : (await M.ruleSub(c, [t], { save: "str" })).failed.length; if (won) await push(c, t, 5 + 5 * Math.max(0, c.mod)); return; }
+    const held = [...t.actor.effects].some((e) => e.flags?.["the-marshal"]?.spellRule?.k === "gripped");
+    if (held) return M.ruleHurt(c, t, await M.ruleRoll(c, `${(c.old ? 2 : 4) + 2 * c.up}d6 + ${c.mod}`, `crushes ${t.name}`), c.old ? "bludgeoning" : "force");
+    if (c.old ? await wrestle(c, t) : (await M.ruleSub(c, [t], { save: "dex" })).failed.length) await M.ruleFx(c, t, { name: "Held by the hand", st: "grappled", k: "gripped", ch: STILL });
+  };
+  add("arcane-hand", { summon: true, to: "none", pick: FIST, do: hand, gone: (c) => (c.k === "again" ? dismiss(c) : null), again: { pick: true, dur: MIN, text: "Use a bonus action to send the hand at your target: strike, push, grab or crush, or stand in the way.", do: hand } });
+  L["bigbys-hand"] = L["arcane-hand"];
+
+  // 2014: ten small things or fewer large ones, from the book's own table: size, width, hp, AC, Str, Dex, to hit, damage.
+  const THINGS = { tiny: ["Tiny", 0.5, 20, 18, 4, 18, 8, "1d4 + 4", 1], sm: ["Small", 1, 25, 16, 6, 14, 6, "1d8 + 2", 1], med: ["Medium", 1, 40, 13, 10, 12, 5, "2d6 + 1", 2], lg: ["Large", 2, 50, 10, 14, 10, 6, "2d10 + 2", 4], huge: ["Huge", 3, 80, 10, 18, 6, 8, "2d12 + 4", 8] };
+  M.ANIMATED = THINGS;
+  const strikeAll = async (c) => {
+    const t = c.targets[0], ready = []; if (!t) return;
+    for (const s of M.ruleSummons(c)) if (hp(s)?.value > 0 && (await M.ruleDrive(s, t, 30, { settle: false }))) ready.push(s);
+    if (!ready.length) return void (await farOff(c, "No object", t));
+    await Promise.all(ready.map(M.ruleSettle));
+    for (const s of ready) { if (hp(t).value <= 0) break; await M.ruleStrike(s, t); }
+  };
+  const order = { dur: MIN, text: "Use a bonus action to set your objects on your target: each one that can reach it moves up and strikes.", do: strikeAll };
+  add("animate-objects", { to: "none", gone: (c, e) => (e.flags["the-marshal"].spellRule.k === "again" ? dismiss(c) : null), again: order, "2024": { summon: true }, "2014": {
+    ask: async (c) => { const n = 10 + 2 * c.up, size = await M.ruleAsk(c.item.name, Object.fromEntries(Object.entries(THINGS).map(([k, v]) => [k, `${Math.floor(n / v[8])} ${v[0]}`]).filter(([, l]) => !l.startsWith("0"))), "Which objects?"); if (!size) return false; const p = (await M.rulePoint(`${c.item.name}: click where the objects are. Escape uses the space round you.`)) ?? c.token.center; return { size, x: p.x, y: p.y }; },
+    do: async (c) => {
+      const T = THINGS[c.asked?.size]; if (!T) return; const [label, w, life, ac, str, dex, hit, dice, cost] = T, n = Math.floor((10 + 2 * c.up) / cost), id = foundry.utils.randomID(), g = canvas.grid.size, img = c.item.img;
+      const scores = Object.fromEntries(Object.entries({ str, dex, con: 10, int: 3, wis: 3, cha: 1 }).map(([k, value]) => [k, { value }])), cond = ["blinded", "charmed", "deafened", "exhaustion", "frightened", "paralyzed", "petrified", "poisoned"];
+      const actor = await Actor.implementation.create({ name: `${label} Animated Object`, type: "npc", img, ownership: foundry.utils.deepClone(c.caster.ownership), flags: { "the-marshal": { made: c.item.uuid } },
+        prototypeToken: { name: `${label} Object`, actorLink: false, width: w, height: w, disposition: c.token.document.disposition, texture: { src: img }, sight: { enabled: true, range: 30 }, displayBars: CONST.TOKEN_DISPLAY_MODES.OWNER_HOVER, bar1: { attribute: "attributes.hp" } },
+        system: { abilities: scores, attributes: { hp: { value: life, max: life, formula: "" }, ac: { calc: "flat", flat: ac }, movement: { walk: 30, fly: 30, hover: true, units: "ft" }, senses: { blindsight: 30 } }, details: { type: { value: "construct" }, cr: 0 }, traits: { size: c.asked.size === "huge" ? "huge" : c.asked.size, ci: { value: cond }, di: { value: ["poison", "psychic"] } } },
+        items: [{ name: "Slam", type: "weapon", img, flags: { "the-marshal": { sub: true } }, system: { type: { value: "natural" }, equipped: true, proficient: 1, range: { reach: 5, units: "ft" }, activities: { [id]: { _id: id, type: "attack", activation: { type: "special" }, attack: { type: { value: "melee", classification: "weapon" }, flat: true, bonus: String(hit) }, damage: { includeBase: false, parts: [{ custom: { enabled: true, formula: dice }, types: ["bludgeoning"] }] } } } } }] });
+      const taken = canvas.tokens.placeables.map((t) => t.document.toObject()), docs = [], base = (await actor.getTokenDocument()).toObject(), at = canvas.grid.getSnappedPoint({ x: c.asked.x - (w * g) / 2, y: c.asked.y - (w * g) / 2 }, { mode: CONST.GRID_SNAPPING_MODES.TOP_LEFT_VERTEX });
+      for (let r = 0; docs.length < n && r < 12; r++) for (let i = -r; i <= r && docs.length < n; i++) for (let j = -r; j <= r && docs.length < n; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const p = { x: at.x + i * w * g, y: at.y + j * w * g, width: w, height: w }; if ([...taken, ...docs].some((o) => p.x < o.x + o.width * g - 1 && p.x + w * g > o.x + 1 && p.y < o.y + o.height * g - 1 && p.y + w * g > o.y + 1)) continue; docs.push({ ...base, ...p, flags: { ...base.flags, "the-marshal": { summon: c.item.uuid } } }); }
+      docs.forEach((d, i) => { delete d._id; d.name = `${label} Object ${i + 1}`; });
+      await canvas.scene.createEmbeddedDocuments("Token", docs);
+    } } });
+
+  // 2024: the spirit seizes one creature that starts its turn beside it, and hurts it for as long as it holds.
+  const SPIRITS = [[/fire/i, "fire"], [/water/i, "cold"], [/earth/i, "thunder"], [/./, "lightning"]];
+  const spirit = (c) => { const s = M.ruleSummons(c)[0]; return s ? { s, type: SPIRITS.find(([re]) => re.test(`${s.actor.name} ${s.name}`))[1] } : null; };
+  const seized = () => canvas.tokens.placeables.some((t) => [...(t.actor?.effects ?? [])].some((e) => e.flags?.["the-marshal"]?.spellRule?.k === "seized"));
+  add("conjure-elemental", { "2024": { summon: true, to: "none", do: async (c) => { const s = M.ruleSummons(c)[0]; if (s) await M.ruleCircle(c, s.center, (s.document.width * canvas.grid.distance) / 2 + 5); },
+    zone: { on: ["start"], who: (c, t) => foe(c, t) && !seized(), do: async (c, t) => { const x = spirit(c); if (!x) return; const { failed } = await M.ruleSub(c, [t], { save: "dex", half: false, damage: [[`${8 + c.up}d8`, x.type]] }); if (failed.length) await M.ruleFx(c, t, { name: "Seized by the spirit", st: "restrained", immune: [], k: "seized", data: { zone: c.zone.id } }); } },
+    turn: { start: async (c, e) => { if (c.k !== "seized" || !c.on) return; const x = spirit(c), d = canvas.scene.templates.get(c.data.zone); if (d) M.ruleOnce(d, c.on); const { saved } = await M.ruleSub(c, [c.on], { save: "dex", half: false, damage: [["4d8", x?.type ?? "lightning"]] }); if (saved.length) await e.delete(); } } } });
+
+  add("plane-shift", { "2014": { act: /^(attack|cast|)$/i, alone: true, to: "none", noRoll: (c) => c.targets.every((t) => t.document.disposition === c.token?.document.disposition),
+    do: async (c) => { for (const t of (await M.ruleSub(c, c.hits, { save: "cha" })).failed) { M.ruleSay(c, `${esc(t.name)} is sent to another plane.`); await t.document.update({ hidden: true }); } } } });
+
+  // The wave rolls 50 feet away from its caster each turn, carries what is in it along, and loses a die as it sinks.
+  add("tsunami", { act: /^(create tsunami|cast|save|)$/i, to: "none", do: async (c) => { if (c.template) await M.ruleFx(c, c.token, { name: "Tsunami (5d10)", dur: 6 * ROUND, k: "wave", data: { n: 5, doc: c.template } }); },
+    turn: { start: async (c, e) => {
+      if (c.k !== "wave") return;
+      const d = fromUuidSync(c.data.doc, { strict: false }), n = c.data.n ?? 5; if (!d || n < 1) return void (await e.delete());
+      const a = (d.direction * Math.PI) / 180, px = (50 / canvas.grid.distance) * canvas.grid.size, side = Math.sign((c.token.center.x - d.x) * -Math.sin(a) + (c.token.center.y - d.y) * Math.cos(a)) || 1, by = { x: Math.sin(a) * px * side, y: -Math.cos(a) * px * side };
+      const huge = (t) => t.actor && t !== c.token && t.actor.system.traits.size !== "grg", was = canvas.tokens.placeables.filter((t) => huge(t) && M.ruleInside(d, t));
+      await d.update({ x: d.x + by.x, y: d.y + by.y });
+      for (const t of was) await M.ruleMove(t, { x: t.center.x + by.x, y: t.center.y + by.y });
+      const caught = [...new Set([...was, ...canvas.tokens.placeables.filter((t) => huge(t) && M.ruleInside(d, t))])];
+      if (caught.length) await M.ruleSub(c, caught, { save: "str", half: false, damage: [[`${n}d10`, "bludgeoning"]] });
+      if (n <= 1) { await d.delete(); await e.delete(); } else await e.update({ name: `Tsunami (${n - 1}d10)`, "flags.the-marshal.spellRule.data.n": n - 1 });
+    } } });
 
   // ---- Not in the free books, by name ----
   add("feign-death", { to: "targets", fx: { name: "Feigning death", st: ["blinded", "incapacitated"], immune: [], dur: HOUR, ch: [...STILL, ...ALL.filter((d) => d !== "psychic").map((d) => sys("traits.dr.value", d))] } });

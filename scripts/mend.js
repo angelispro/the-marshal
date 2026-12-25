@@ -208,6 +208,37 @@ globalThis.Marshal ??= {};
     return { kept };
   };
 
+  /**
+   * 0.42.0: take back what Marshal mended on a misreading. Until now "doesn't have the Incapacitated condition" read as a
+   * promise, so Mend put Incapacitated on Sneak Attack for good. Only Marshal's own effect goes, and only where the item's
+   * text says no more than that the condition is absent. @returns {Promise<string[]>} the items put right, by name
+   */
+  M.unmendMisread = async (items) => {
+    const fixed = [];
+    for (const item of items) {
+      const wrong = [...(item?.effects ?? [])].filter((e) => e.flags?.[M.ID]?.mended && [...M.effectStatuses(e)].some((s) => M.onlyAbsent(item.system?.description?.value, s)));
+      if (!wrong.length) continue;
+      const gone = new Set(wrong.map((e) => e.id)), update = {};
+      for (const [id, a] of Object.entries(item.toObject().system?.activities ?? {})) if ((a.effects ?? []).some((x) => gone.has(x._id))) update[`system.activities.${id}.effects`] = a.effects.filter((x) => !gone.has(x._id));
+      if (Object.keys(update).length) await item.update(update);
+      await item.deleteEmbeddedDocuments("ActiveEffect", [...gone]);
+      fixed.push(`${item.parent?.name ?? ""}, ${item.name}`);
+    }
+    return fixed;
+  };
+  /** At login, on the active GM: the items above wherever they stand, and the same misreadings off the mend list. */
+  M.sweepMisread = async () => {
+    if (!game.users.activeGM?.isSelf) return;
+    const items = [...game.items, ...game.actors.contents.flatMap((a) => a.items.contents)];
+    for (const scene of game.scenes) for (const tok of scene.tokens) {
+      if (!tok.actorLink && (tok.delta?._source?.items ?? []).some((i) => (i.effects ?? []).some((e) => e.flags?.[M.ID]?.mended))) items.push(...(tok.actor?.items.contents ?? []));
+    }
+    const fixed = await M.unmendMisread(items);
+    const list = M.mendList(), kept = list.filter((e) => !M.onlyAbsent(e.phrase, e.condition));
+    if (kept.length !== list.length) await M.saveMendList(kept);
+    if (fixed.length) ui.notifications?.info?.(M.t("MARSHAL.Done.Unmended", { items: fixed.join("; ") }), { permanent: true });
+  };
+
   /** Mend straight from the list, with no card to hold an Undo: the list row can be put back, the item is opened to show the change. */
   M.mendFromList = async (entry) => {
     const done = await M.mendItem({ itemUuid: entry.itemUuid, activityId: entry.activityId, condition: entry.condition, cause: entry.cause, phrase: entry.phrase, dc: entry.dc, ability: entry.ability, repeat: entry.repeat, escapeDc: entry.escapeDc });

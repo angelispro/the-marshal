@@ -1,6 +1,7 @@
 // Lays a scene over the real map: the page's caster is the real caster and its target the real target, wherever they stand.
 import { frameFor, reviewRadius, nearest, cleanup } from "./live/frame.js";
 import { LiveStage, Ref, phantom, centreOf } from "./live/live-stage.js";
+import { rimTake, rimGive } from "./live/rim.js";
 import { SPELLS, castFrom, coneSpot, lineSpot } from "./spells.js";
 
 let bundle = null;
@@ -32,7 +33,7 @@ export const count = () => playing.size;
 export function stopAll() { for (const end of [...playing]) end(); }
 
 /** Plays one scene on this screen. caster, target: tokens (either may be missing); point: canvas spot when there is no target. */
-export async function play(id, theme, { caster = null, target = null, point = null, still = false, others = [], shape = null, shots = 0, from: left = null } = {}) {
+export async function play(id, theme, { caster = null, target = null, point = null, still = false, others = [], shape = null, shots = 0, from: left = null, light = false } = {}) {
   const B = await load(), FX = B.SpellFX, spec = SPELLS[id];
   const line = shape?.kind === "ray" || shape?.kind === "cone" ? shape : null;
   const spot = (spec?.at === "cone" && line ? coneSpot(line) : spec?.at === "line" && line ? lineSpot(line, spec.past) : null) ?? point ?? (target ? centreOf(target) : null);
@@ -66,7 +67,7 @@ export async function play(id, theme, { caster = null, target = null, point = nu
   const bag = cleanup();
   let st, draw;
   try {
-    st = new LiveStage(B, { frame, cast, anchor: target ?? caster }); st.shots = shots;
+    st = new LiveStage(B, { frame, cast, anchor: target ?? caster, light }); st.shots = shots;
     bag.add(() => st.destroy());
     for (const k of Object.keys(cast)) { st.token(k); cast[k].shadow = { visible: false }; }
     st.focus = { x: (at.caster.x + FX.P.x) / 2, y: (at.caster.y + FX.P.y) / 2 };
@@ -86,4 +87,62 @@ export async function play(id, theme, { caster = null, target = null, point = nu
     };
     playing.add(end); ticker.add(tick); tick();
   });
+}
+
+const warmed = new Set();
+// The art of a fight stays on the graphics card until the fight is over: PIXI throws out what was not drawn for a minute.
+const held = new Set(), HOLD = 20000;
+let beat = null;
+const touch = () => { const n = canvas?.app?.renderer?.textureGC?.count; for (const t of held) { if (t.destroyed) held.delete(t); else if (Number.isFinite(n)) t.touched = n; } };
+const hold = (c) => { const t = c.texture?.baseTexture; if (t && !t.framebuffer && t !== PIXI.Texture.EMPTY.baseTexture) held.add(t); for (const k of c.children ?? []) hold(k); };
+export function letGo() { clearInterval(beat); beat = null; const n = held.size; held.clear(); warmed.clear(); return n; }
+export const holding = () => held.size;
+/** For tests: which drawings are ready. */
+export const ready = () => [...warmed];
+const idle = () => new Promise((r) => (globalThis.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 400 }) : setTimeout(r, 30)));
+/**
+ * Gets a drawing ready before its first cast: the scene is built out of sight, with nobody in it, and drawn at a few of
+ * its moments onto a tiny picture, so its art is painted and handed to the graphics card and its light is worked out.
+ * One moment at a time, and never while a spell is on the map. Returns false when it was ready, or cannot be.
+ */
+export async function warm(id, theme) {
+  const key = `${theme} ${id}`;
+  if (warmed.has(key)) return false;
+  const B = await load(), FX = B.SpellFX, spec = SPELLS[id], R = canvas?.app?.renderer;
+  if (!spec || !FX?.FX?.[theme]?.[id] || !R || !canvas.ready) return false;
+  warmed.add(key);
+  const scene = canvas.scene, free = async () => { do await idle(); while (playing.size && canvas.scene === scene); return canvas.ready && canvas.scene === scene; };
+  const bag = cleanup(), small = PIXI.RenderTexture.create({ width: 96, height: 54, resolution: 1 }), m = new PIXI.Matrix(.1, 0, 0, .1, 0, 0);
+  bag.add(() => small.destroy(true));
+  try {
+    if (!await free()) { warmed.delete(key); return false; }
+    const P = FX.P, frame = frameFor({ x: 0, y: 0 }, P, canvas.grid?.size || 100), at = castFrom({ x: P.x - 300, y: P.y + 60 }, P), cast = {};
+    at.wall = spec.at === "jump" ? { a: at.caster, b: { ...P } } : { a: { x: P.x, y: P.y - 150 }, b: { x: P.x, y: P.y + 150 } };
+    for (const k of ["C", "F", ...SEATS]) cast[k] = phantom(frame);
+    const st = new LiveStage(B, { frame, cast, glow: false });
+    bag.add(() => st.destroy());
+    st.back.visible = st.front.visible = false;
+    for (const k of Object.keys(cast)) { st.token(k); cast[k].shadow = { visible: false }; }
+    st.focus = { ...P };
+    const draw = FX.begin(st, theme, id, at), dur = FX.lenOf?.(id) ?? FX.dur;
+    for (const u of [.12, .25, .38, .5, .65, .8]) {
+      if (!await free()) { warmed.delete(key); return false; }
+      // A cast in between has moved the places the scenes share (FX.aim), so they are laid down again each time.
+      FX.aim(at); draw(dur * u);
+      for (const c of [st.back, st.front]) { c.visible = true; try { R.render(c, { renderTexture: small, clear: true, transform: m }); } finally { c.visible = false; } }
+    }
+    hold(st.back); hold(st.front); touch(); beat ??= setInterval(touch, HOLD);
+    return true;
+  } catch (err) { console.warn("Marshal | spells: getting ready", id, err); return false; }
+  finally { bag.end(); }
+}
+/** The outlines of these tokens' pictures, got ready the same way: one at a time, never while a spell is on the map. */
+export async function warmTokens(tokens) {
+  let n = 0;
+  for (const t of tokens) {
+    do await idle(); while (playing.size);
+    const tex = t?.destroyed ? null : t?.mesh?.texture;
+    if (tex) { rimTake(tex); rimGive(tex); n++; }
+  }
+  return n;
 }

@@ -78,6 +78,7 @@ globalThis.Marshal ??= {};
     return reduced || (typeof kit?.motion === "function" && !kit.motion(true));
   };
 
+  M.lookCalm = calmNow;
   const pending = new Map();
   let timer = null;
   /** Brings a token's looks up to date on this screen, soon (several effects in one change are taken together). */

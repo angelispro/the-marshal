@@ -48,6 +48,24 @@ export function outlineAlpha(alpha, w, h, r = RIM.radius, soft = RIM.soft) {
 }
 
 /**
+ * 0.42.1: the picture's pixels at w x h straight from the loaded image, or null when it is not a plain still one (a video, a
+ * picture packed in a sheet, one the browser will not let us read). Asking the graphics card for them made the whole
+ * screen wait for it, about 30 ms a token as a fight began.
+ */
+export function pixelsOf(tex, w, h) {
+  const base = tex?.baseTexture, src = base?.resource?.source, f = tex?.frame;
+  const still = [globalThis.HTMLImageElement, globalThis.ImageBitmap, globalThis.HTMLCanvasElement].some((K) => K && src instanceof K);
+  if (!still || !f || tex.trim || tex.rotate || tex.orig && (tex.orig.width !== f.width || tex.orig.height !== f.height)) return null;
+  try {
+    const c = document.createElement("canvas"), r = base.resolution || 1; c.width = w; c.height = h;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingQuality = "high";
+    g.drawImage(src, f.x * r, f.y * r, f.width * r, f.height * r, 0, 0, w, h);
+    return g.getImageData(0, 0, w, h).data;
+  } catch { return null; }
+}
+
+/**
  * The outline of a token's picture as a texture the looks can use in place of the picture: same logical size plus the
  * glow's margin, so a copy scaled like the token lines up with it. Nothing (an empty texture) when it cannot be worked out,
  * never the solid picture.
@@ -59,10 +77,14 @@ export function rimTexture(tex) {
   let rt = null, spr = null;
   try {
     const f = Math.min(1, RIM.size / Math.max(tw, th)), w = Math.max(1, Math.round(tw * f)), h = Math.max(1, Math.round(th * f));
-    rt = P.RenderTexture.create({ width: w, height: h, resolution: 1 });
-    spr = new P.Sprite(tex); spr.width = w; spr.height = h;
-    R.render(spr, { renderTexture: rt, clear: true });
-    const px = R.extract.pixels(rt), al = new Uint8ClampedArray(w * h);
+    let px = pixelsOf(tex, w, h);
+    if (!px) {
+      rt = P.RenderTexture.create({ width: w, height: h, resolution: 1 });
+      spr = new P.Sprite(tex); spr.width = w; spr.height = h;
+      R.render(spr, { renderTexture: rt, clear: true });
+      px = R.extract.pixels(rt);
+    }
+    const al = new Uint8ClampedArray(w * h);
     for (let i = 0; i < w * h; i++) al[i] = px[i * 4 + 3];
     const o = outlineAlpha(al, w, h);
     const c = document.createElement("canvas"); c.width = o.width; c.height = o.height;

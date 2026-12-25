@@ -149,11 +149,15 @@ globalThis.Marshal ??= {};
   /** combatTurnChange: open the offers for this turn boundary; the ones from the last boundary close. */
   M.onTurnForLegend = (combat, previous, current) => {
     if (!game.user.isGM || !M.setting("legend")) return;
+    const shown = Object.keys(M.offers ?? {}).length + Object.keys(M.lairOffers ?? {}).length;
     M.lairOffers = {};
     // dnd5e gives the actions back as the creature's own turn ends, so there is nothing left to undo.
     if (previous?.combatantId) delete M.legendSpent[previous.combatantId];
-    M.offers = M.legendOffers(bossesOf(combat), previous, current, (id) => combat.combatants.get(id)?.name ?? null);
-    ui.combat?.render();
+    const bosses = bossesOf(combat);
+    M.offers = M.legendOffers(bosses, previous, current, (id) => combat.combatants.get(id)?.name ?? null);
+    // 0.42.1: Foundry has just drawn the tracker for this turn. It is drawn again only with a legendary creature in the fight or an offer to
+    // take away: every fight had it drawn twice a turn, in the sidebar and in its own window.
+    if (shown || bosses.length) ui.combat?.render();
   };
 
   const pips = (max, left) => `<span class="mar-pips" role="img" aria-label="${M.escape(M.t("MARSHAL.Legend.Left", { left, max }))}">${Array.from({ length: max }, (_, i) => `<i class="${i < left ? "" : "mar-spent"}"></i>`).join("")}</span>`;
@@ -467,6 +471,8 @@ globalThis.Marshal ??= {};
         const actor = token?.actor;
         const { max, left } = M.legresOf(actor);
         if (!left || actor.hasPlayerOwner) continue;
+        // 0.41.0: Spellwright's willing ally gave up the save on purpose.
+        if (workflow.spellwrightWilling?.has?.(actor.uuid)) continue;
         const data = { actorUuid: actor.uuid, name: token.name, item: workflow.item?.name ?? "", left, max, img: M.legresImg(token, actor), tokenUuid: M.tokenDoc(token)?.uuid ?? "",
           cardUuid: workflow.itemCardUuid ?? workflow.chatCard?.uuid ?? "" };
         const yes = gm.isSelf ? await M.askLegres(data) : await M.askGmLegres(data);

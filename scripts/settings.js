@@ -26,13 +26,19 @@ globalThis.Marshal ??= {};
     // 0.25.0: the condition rules kept by the book (conditions.js): blocks what a condition forbids and says why.
     conditionRules: shown("conditionRules", true),
     // 0.34.1: Gothic or Nordic, for the drawn spells and the condition looks. In Foundry's list as well as Marshal's window: it is the GM's choice to find first.
-    spellStyle: { name: "MARSHAL.Settings.spellStyle.Name", hint: "MARSHAL.Settings.spellStyle.Hint", scope: "world", config: true, type: String, default: "auto", choices: { auto: "MARSHAL.Settings.spellStyle.auto", gothic: "MARSHAL.Settings.spellStyle.gothic", nordic: "MARSHAL.Settings.spellStyle.nordic", off: "MARSHAL.Settings.spellStyle.off" }, onChange: () => { M.lookStopAll?.(); M.lookSyncAll?.(); } },
+    spellStyle: { name: "MARSHAL.Settings.spellStyle.Name", hint: "MARSHAL.Settings.spellStyle.Hint", scope: "world", config: true, type: String, default: "auto", choices: { auto: "MARSHAL.Settings.spellStyle.auto", gothic: "MARSHAL.Settings.spellStyle.gothic", nordic: "MARSHAL.Settings.spellStyle.nordic", off: "MARSHAL.Settings.spellStyle.off" }, onChange: () => { M.lookStopAll?.(); M.lookSyncAll?.(); M.auraSync?.(); } },
     // 0.25.0: the owner's condition looks on the map, on this screen (condition-looks.js). Its own choice, like the omens.
     conditionLooks: { name: "MARSHAL.Settings.conditionLooks.Name", hint: "MARSHAL.Settings.conditionLooks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => M.onLookSetting?.(v) },
+    // 0.36.0: the auras' clasps on the token's rim, on this screen (auras.js).
+    auraMarks: { name: "MARSHAL.Settings.auraMarks.Name", hint: "MARSHAL.Settings.auraMarks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => M.onAuraSetting?.(v) },
     // 0.28.0: drawn spell animations (spell-looks.js): each screen's own switch.
-    spellLooks: { name: "MARSHAL.Settings.spellLooks.Name", hint: "MARSHAL.Settings.spellLooks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => { if (!v) M.spellsStop?.(); } },
+    // 0.38.0: full, light or off. The old on or off is read once and carried over (spellsReady).
+    spellDetail: { name: "MARSHAL.Settings.spellDetail.Name", hint: "MARSHAL.Settings.spellDetail.Hint", scope: "client", config: true, type: String, default: "full", choices: { full: "MARSHAL.Settings.spellDetail.full", light: "MARSHAL.Settings.spellDetail.light", off: "MARSHAL.Settings.spellDetail.off" }, onChange: (v) => { if (v === "off") M.spellsStop?.(); } },
+    spellLooks: { scope: "client", config: false, type: Boolean, default: true },
     // 0.32.0: the short sound of a drawn spell, on this screen.
     spellSounds: { name: "MARSHAL.Settings.spellSounds.Name", hint: "MARSHAL.Settings.spellSounds.Hint", scope: "client", config: true, type: Boolean, default: true },
+    // 0.38.0: their own loudness, so Foundry's slider need not be moved for them. 100 is as made.
+    spellVolume: { name: "MARSHAL.Settings.spellVolume.Name", hint: "MARSHAL.Settings.spellVolume.Hint", scope: "client", config: true, type: Number, range: { min: 0, max: 150, step: 5 }, default: 100 },
     // 0.25.4: the combat tracker pops out as a fight starts (tracker-pop.js), and where this screen left it.
     trackerPop: { name: "MARSHAL.Settings.trackerPop.Name", hint: "MARSHAL.Settings.trackerPop.Hint", scope: "client", config: true, type: Boolean, default: true },
     trackerSpot: { scope: "client", config: false, type: Object, default: {} },
@@ -67,8 +73,19 @@ globalThis.Marshal ??= {};
     potions: shown("potions", true),
     // 0.22.0: Chris's Premades' Eldritch Blast, each beam rolled and drawn once, one sound (eldritch.js).
     eldritch: shown("eldritch", true),
+    // 0.42.0: a familiar delivers touch spells, an echo swings the hero's weapons (deliver.js).
+    deliver: { ...shown("deliver", true), onChange: () => M.dressAll?.() },
     // 0.33.0: the rules of spells no premade covers (spell-rules.js).
     spellRules: shown("spellRules", true),
+    // 0.36.0: Aura of Protection, the Sentinel, Courage and the Executioner, counted at the roll (auras.js).
+    // 0.41.0: Epic Rolls (epic.js, epic-saves.js): orders in a roll's label, and big spells as Epic Rolls (epicOn is the tracker's switch).
+    epicOn: { ...shown("epicOn", true), onChange: () => { if (globalThis.game?.user?.isGM) globalThis.ui?.combat?.render(); } },
+    epicWhich: { name: "MARSHAL.Settings.epicWhich.Name", hint: "MARSHAL.Settings.epicWhich.Hint", scope: "world", config: false, type: String, default: "big", choices: { big: "MARSHAL.Settings.epicWhich.big", all: "MARSHAL.Settings.epicWhich.all" } },
+    epicAlways: { name: "MARSHAL.Settings.epicAlways.Name", hint: "MARSHAL.Settings.epicAlways.Hint", scope: "world", config: false, type: String, default: "" },
+    epicNever: { name: "MARSHAL.Settings.epicNever.Name", hint: "MARSHAL.Settings.epicNever.Hint", scope: "world", config: false, type: String, default: "" },
+    epicOrders: { name: "MARSHAL.Settings.epicOrders.Name", hint: "MARSHAL.Settings.epicOrders.Hint", scope: "world", config: false, type: String, default: "now", choices: { now: "MARSHAL.Settings.epicOrders.now", ask: "MARSHAL.Settings.epicOrders.ask", off: "MARSHAL.Settings.epicOrders.off" } },
+    epicNames: { name: "MARSHAL.Settings.epicNames.Name", hint: "MARSHAL.Settings.epicNames.Hint", scope: "world", config: false, type: String, default: "" },
+    auraRules: { ...shown("auraRules", true), onChange: (v) => M.onAuraRules?.(v) },
     // 0.21.1: the class check by itself, as the GM loads the world (classes.js).
     classAuto: shown("classAuto", true),
     // Kept by the module, never shown.
@@ -83,8 +100,9 @@ globalThis.Marshal ??= {};
   };
   /** 0.18.0: the settings window's headings, each with its switches in order. The preset (chatter) sits above them all. */
   M.WINDOW_GROUPS = [
-    { id: "Watching", keys: ["spellStyle", "watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "spellRules", "classAuto", "conditionRules"] },
+    { id: "Watching", keys: ["spellStyle", "watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "deliver", "spellRules", "auraRules", "classAuto", "conditionRules"] },
     { id: "Arrival", keys: ["autoRoll", "autoRollHidden", "autoRollShared", "rollHp", "difficulty", "difficultyRules", "startCheck", "surprise"] },
+    { id: "Epic", keys: ["epicOn", "epicWhich", "epicAlways", "epicNever", "epicOrders", "epicNames"] },
     { id: "Legendary", keys: ["legend", "legendSpend", "legres", "omenLook"] },
     { id: "NotesYou", keys: ["turnNotes", "lairNote", "staleNote", "reachNote", "traitNote", "digest"] },
     { id: "NotesPlayers", keys: ["onDeck", "explain"] },

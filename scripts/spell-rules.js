@@ -62,6 +62,43 @@ globalThis.Marshal ??= {};
     return Array.from({ length: n }, (_, i) => ({ x: from.x + ((to.x - from.x) * (i + 1)) / n, y: from.y + ((to.y - from.y) * (i + 1)) / n }));
   };
 
+  /** The lines a drawn area stands on, as [x0, y0, x1, y1], none longer than `max` pixels. A straight wall along the grid is moved onto the nearest grid line, so it runs between squares and not through the middle of them. Pure. */
+  M.wallLines = ({ t, x, y, direction = 0, distance = 0 }, { size = 100, ft = 5, max = Infinity, rows = [0, 0] } = {}) => {
+    const px = (distance / ft) * size, a = (direction * Math.PI) / 180, r2 = (n) => Math.round(n);
+    const cut = (p, q) => { const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / max) || 1); return Array.from({ length: n }, (_, i) => [p[0] + ((q[0] - p[0]) * i) / n, p[1] + ((q[1] - p[1]) * i) / n, p[0] + ((q[0] - p[0]) * (i + 1)) / n, p[1] + ((q[1] - p[1]) * (i + 1)) / n].map(r2)); };
+    const ring = (pts) => pts.flatMap((p, i) => cut(p, pts[(i + 1) % pts.length]));
+    if (t === "ray") {
+      const cos = Math.cos(a), sin = Math.sin(a), line = (n, off) => Math.round((n - off) / size) * size + off;
+      if (Math.abs(sin) < 0.02) y = line(y, rows[1]); else if (Math.abs(cos) < 0.02) x = line(x, rows[0]);
+      return cut([x, y], [x + cos * px, y + sin * px]);
+    }
+    if (t === "circle") return ring(Array.from({ length: 16 }, (_, i) => [x + Math.cos((i * Math.PI) / 8) * px, y + Math.sin((i * Math.PI) / 8) * px]));
+    if (t === "rect") { const w = Math.cos(a) * px, h = Math.sin(a) * px; return ring([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]); }
+    return [];
+  };
+
+  /** Whether two straight lines, each [x0, y0, x1, y1], cross. Pure. */
+  M.linesCross = (p, q) => { const o = (ax, ay, bx, by, cx, cy) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)); return o(p[0], p[1], p[2], p[3], q[0], q[1]) !== o(p[0], p[1], p[2], p[3], q[2], q[3]) && o(q[0], q[1], q[2], q[3], p[0], p[1]) !== o(q[0], q[1], q[2], q[3], p[2], p[3]); };
+
+  /** Feet between two tokens' nearest squares, counting a diagonal as one square; side by side is one square. Pure. */
+  M.squaresApart = (a, b, size = 100, ft = 5) => {
+    const gap = (p, w, q, v) => Math.max(0, q - (p + w), p - (q + v)), W = (d) => (d.width ?? 1) * size, H = (d) => (d.height ?? 1) * size;
+    const over = (p, w, q, v) => p < q + v && q < p + w, dx = gap(a.x, W(a), b.x, W(b)), dy = gap(a.y, H(a), b.y, H(b));
+    return over(a.x, W(a), b.x, W(b)) && over(a.y, H(a), b.y, H(b)) ? 0 : (Math.ceil(Math.max(dx, dy) / size - 0.01) + 1) * ft;
+  };
+
+  /** The free place beside `target` nearest to `mover` (both { x, y, width, height }), or null. `taken` are the others' places. Pure. */
+  M.placeBeside = (mover, target, taken = [], size = 100) => {
+    const w = (mover.width ?? 1) * size, h = (mover.height ?? 1) * size, step = Math.min(size, w, h), W = (target.width ?? 1) * size, H = (target.height ?? 1) * size;
+    const hit = (p, o) => p.x < o.x + (o.width ?? 1) * size - 1 && p.x + w > o.x + 1 && p.y < o.y + (o.height ?? 1) * size - 1 && p.y + h > o.y + 1;
+    let best = null;
+    for (let x = target.x - w; x <= target.x + W; x += step) for (let y = target.y - h; y <= target.y + H; y += step) {
+      const p = { x, y }; if (hit(p, target) || taken.some((o) => hit(p, o))) continue;
+      const d = Math.hypot(x - mover.x, y - mover.y); if (!best || d < best.d) best = { ...p, d };
+    }
+    return best && { x: best.x, y: best.y };
+  };
+
   /** The overtime line midi-qol reads: a save as each turn starts or ends. Pure. */
   M.overtime = (ability, dc, { turn = "end", label = "", more = "" } = {}) =>
     `turn=${turn},${ability ? `saveAbility=${ability},saveDC=${dc},saveMagic=true,` : ""}label=${label}${more ? `,${more}` : ""}`;
@@ -136,6 +173,8 @@ globalThis.Marshal ??= {};
     const r = activity?.type === "transform" ? rule(activity.item) : null;
     if (r?.ask && M.ruleActs(r, activity) && game.users.activeGM) for (const k of ["queryActor", "transformActor"]) Object.defineProperty(activity, k, { value: async () => null, configurable: true, writable: true });
   };
+  /** midi-qol.preTargeting: a spell cast at a place, not a creature, needs no target even where the world asks for one (`noAim`). */
+  M.onRulePreTargeting = ({ activity, config } = {}) => { const r = rule(activity?.item); if (r?.noAim && config && M.ruleActs(r, activity)) { config.midiOptions ??= {}; config.midiOptions.proceedChecks = { ...(config.midiOptions.proceedChecks ?? {}), checkTargets: false }; } return true; };
 
   /** midi-qol.targetingComplete (awaited): the choice, and what this one cast leaves to Marshal. */
   M.onRuleTargeting = async (workflow) => {
@@ -144,7 +183,7 @@ globalThis.Marshal ??= {};
     if (!game.users.activeGM) { ui.notifications.warn(M.t("MARSHAL.Spell.NoGM", { spell: item.name })); return; }
     const c = { r, item, caster: workflow.actor, token: workflow.token, level: castLevel(workflow), targets: placed(workflow.targets), workflow };
     c.up = Math.max(0, c.level - (item.system.level ?? 0)); c.dc = dcOf(item); c.mod = modOf(item);
-    if (r.pick) {
+    if (r.pick && !r.summon) {
       const opts = typeof r.pick === "function" ? await r.pick(c) : r.pick;
       if (typeof opts === "string") c.pick = opts;
       else if (opts) {
@@ -158,7 +197,8 @@ globalThis.Marshal ??= {};
     const bare = typeof r.noDamage === "function" ? r.noDamage(c) : r.noDamage;
     if (bare) { if (act.damage?.parts) set(act.damage, "parts", []); if (act.healing) set(act, "healing", zeroHeal(act.healing)); }
     if (r.save && act.save) { const ab = typeof r.save === "function" ? r.save(c) : r.save; if (ab) set(act.save, "ability", new Set([ab])); }
-    if (r.noRoll) { workflow.targets.clear?.(); workflow.hitTargets?.clear?.(); }
+    if (r.alone) set(act, "otherActivity", undefined);
+    if (typeof r.noRoll === "function" ? r.noRoll(c) : r.noRoll) { c.bare = true; workflow.targets.clear?.(); workflow.hitTargets?.clear?.(); }
     running.set(workflow, c);
   };
 
@@ -172,12 +212,23 @@ globalThis.Marshal ??= {};
     const { r, item } = c, uuids = (s) => [...(s ?? [])].map((t) => t.document?.uuid ?? t.uuid).filter(Boolean);
     try { item.reset?.(); } catch { /* the sheet's own data was never touched */ }
     if (workflow.aborted) return;
-    const targets = r.noRoll ? c.targets : placed(workflow.targets);
+    if (r.summon) return; // Its creatures come after the roll: onRuleSummoned takes it from there.
+    const targets = c.bare ? c.targets : placed(workflow.targets);
     c.targets = targets; c.failed = placed(workflow.failedSaves);
     const asked = r.ask ? await r.ask(c) : null;
     if (r.ask && asked === false) return;
     M.ruleSend({ kind: "cast", item: item.uuid, id: r.id, caster: c.caster.uuid, token: c.token?.document?.uuid ?? null, level: c.level, pick: c.pick ?? null, asked: asked ?? null, dealt: c.dealt ?? null,
       targets: uuids(targets), failed: uuids(workflow.failedSaves), saved: uuids(workflow.saves), hits: uuids(workflow.hitTargets), template: workflow.templateUuid ?? [...(workflow.templateUuids ?? [])][0] ?? null, user: game.user.id });
+  };
+
+  /** dnd5e.postSummon, on the caster's screen: the creatures stand on the map, so the rest of the spell can start. */
+  M.onRuleSummoned = async (activity, profile, tokens) => {
+    const item = activity?.item, r = rule(item); if (!r?.summon || !tokens?.length) return;
+    if (!game.users.activeGM) { ui.notifications.warn(M.t("MARSHAL.Spell.NoGM", { spell: item.name })); return; }
+    const targets = [...game.user.targets].map((t) => t.document.uuid), pick = r.again?.pick && targets.length ? await M.ruleAsk(item.name, r.pick) : null;
+    const base = item.actor.items.get(item.id), caster = item.actor.token?.object ?? item.actor.getActiveTokens?.()[0];
+    M.ruleSend({ kind: "cast", item: (base ?? item).uuid, id: r.id, caster: item.actor.uuid, token: caster?.document?.uuid ?? null, level: (Number(base?.system.level) || 0) + (Number(item.flags?.dnd5e?.scaling) || 0), pick, asked: null, dealt: null,
+      targets, failed: [], saved: [], hits: [], template: null, user: game.user.id });
   };
 
   /** To the active GM: here when this is that screen, else over the socket. */
@@ -215,6 +266,8 @@ globalThis.Marshal ??= {};
   };
 
   const runCast = async (c) => {
+    // dnd5e puts summoned creatures down before the caster is concentrating: what follows must end with that, so wait for it.
+    if (c.r.summon && c.item.system.properties?.has?.("concentration")) for (let i = 0; i < 25 && !concOf(c); i++) await new Promise((r) => setTimeout(r, 200));
     const { r } = c, first = [...c.item.system.activities ?? []][0]?.type;
     const who = r.to ?? (c.failed.length || c.saved.length || first === "save" ? "failed" : first === "attack" ? "hits" : c.targets.length ? "targets" : "self");
     c.who = who === "self" ? [c.token].filter(Boolean) : c[who] ?? [];
@@ -280,6 +333,12 @@ globalThis.Marshal ??= {};
     return doc ?? null;
   };
 
+  /** A round area `ft` across its radius at a point, that goes when the spell does. */
+  M.ruleCircle = async (c, p, ft) => { const conc = concOf(c), [doc] = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [{ t: "circle", x: p.x, y: p.y, distance: ft, user: game.user.id, flags: { dnd5e: { origin: [...c.item.system.activities][0].uuid, item: c.item.uuid, spellLevel: c.level, ...(conc ? { dependentOn: conc.uuid } : {}) } } }]); return doc ?? null; };
+
+  /** Not again this turn for this creature in this area. */
+  M.ruleOnce = (doc, t) => { seen.set(`${doc.id}.${t.id}`, now()); };
+
   /** Roll dice openly for a spell. */
   M.ruleRoll = async (c, formula, flavor) => {
     const roll = await new Roll(String(formula)).evaluate();
@@ -295,7 +354,7 @@ globalThis.Marshal ??= {};
 
   /**
    * One more roll of a spell already cast: a save or an attack of its own against `tokens`, from the caster, at no cost.
-   * `spec`: save (ability) or attack (true), damage [[formula, type]], half. Resolves to { failed, saved, hits }.
+   * `spec`: save (ability) or attack (true, or "melee"), damage [[formula, type]], half. Resolves to { failed, saved, hits }.
    */
   M.ruleSub = async (c, tokens, { save = null, attack = false, damage = [], half = true, name = null, dc = null }) => {
     const list = [].concat(tokens).filter((t) => t?.actor);
@@ -308,7 +367,7 @@ globalThis.Marshal ??= {};
     const parts = damage.map(([formula, type]) => ({ custom: { enabled: true, formula: String(formula) }, types: [type], scaling: { mode: "", number: null } }));
     data.system.activities = { [id]: { _id: id, type: save ? "save" : attack ? "attack" : "damage", name: "", activation: { type: "special", override: true }, consumption: { targets: [], spellSlot: false }, duration: { units: "inst", concentration: false, override: true },
       range: { units: "any", override: true }, target: { template: {}, affects: { type: "creature" }, override: true, prompt: false }, effects: [], damage: { onSave: half ? "half" : "none", parts, includeBase: false },
-      ...(save ? { save: { ability: [].concat(save), dc: { calculation: "", formula: String(dc ?? c.dc) } } } : {}), ...(attack ? { attack: { type: { value: "ranged", classification: "spell" } } } : {}) } };
+      ...(save ? { save: { ability: [].concat(save), dc: { calculation: "", formula: String(dc ?? c.dc) } } } : {}), ...(attack ? { attack: { type: { value: attack === "melee" ? "melee" : "ranged", classification: "spell" } } } : {}) } };
     const item = new CONFIG.Item.documentClass(data, { parent: c.caster });
     item.prepareData(); item.prepareFinalAttributes?.();
     const w = await MidiQOL.completeActivityUse(item.system.activities.get(id), { consume: false, create: { measuredTemplate: false }, concentration: { begin: false },
@@ -338,6 +397,28 @@ globalThis.Marshal ??= {};
   M.ruleMove = async (t, p) => {
     const g = canvas.grid.size, w = t.document.width * g, h = t.document.height * g, s = canvas.grid.getSnappedPoint({ x: p.x - w / 2, y: p.y - h / 2 }, { mode: CONST.GRID_SNAPPING_MODES.TOP_LEFT_VERTEX });
     await t.document.update({ x: s.x, y: s.y }, { animate: true, marshalDrag: true });
+  };
+
+  /** The creatures a casting put on the map: dnd5e marks its own, Marshal the ones it made. */
+  M.ruleSummons = (c) => canvas.tokens.placeables.filter((t) => t.actor && (t.document.flags?.[NS]?.summon === c.item.uuid || String(t.actor.flags?.dnd5e?.summon?.origin ?? "").startsWith(c.item.uuid)));
+
+  /** Move a summoned thing up to `ft` feet so it stands beside `target`. Answers whether it is beside it now. */
+  M.ruleDrive = async (t, target, ft, { settle = true } = {}) => {
+    const size = canvas.grid.size, feet = canvas.grid.distance, near = () => M.squaresApart(t.document, target.document, size, feet) <= feet;
+    if (near()) return true;
+    const p = M.placeBeside(t.document, target.document, canvas.tokens.placeables.filter((x) => x !== t && x !== target).map((x) => x.document), size);
+    if (!p || (Math.max(Math.abs(p.x - t.document.x), Math.abs(p.y - t.document.y)) / size) * feet > ft + 0.1) return false;
+    await t.document.update({ x: p.x, y: p.y, elevation: target.document.elevation ?? 0 }, { animate: true, marshalDrag: true, marshalRule: true });
+    // midi-qol measures reach from where the token is drawn: let the glide finish first.
+    if (settle) await M.ruleSettle(t);
+    return true;
+  };
+  M.ruleSettle = async (t) => { try { await Promise.race([Promise.resolve(t.movementAnimationPromise), new Promise((r) => setTimeout(r, 4000))]); } catch { /* cut short by another move */ } };
+
+  /** Use an attack on a summoned creature's own sheet against `target`. */
+  M.ruleStrike = async (t, target) => {
+    const act = t.actor.items.contents.flatMap((i) => [...(i.system.activities ?? [])]).find((a) => a.type === "attack"); if (!act) return null;
+    return MidiQOL.completeActivityUse(act, { consume: false, midiOptions: { targetUuids: [target.document.uuid], configureDialog: false, ignoreUserTargets: true, workflowOptions: { autoRollAttack: true, autoRollDamage: "onHit", autoFastAttack: true, autoFastDamage: true, targetConfirmation: "none", notReaction: true } } }, { configure: false }, {});
   };
 
   /** Turn a creature into another. The original comes back when the marker effect ends or the new form drops. */
@@ -516,6 +597,7 @@ globalThis.Marshal ??= {};
 
   /** updateToken: who walked into (or through) a zone. The place it left comes from `options.marshalFrom`. */
   M.onRuleMoved = async (doc, change, options) => {
+    if (isMainGM() && on() && ("x" in change || "y" in change)) await pushed(doc, options);
     if (!isMainGM() || !on() || options?.marshalRule || !("x" in change || "y" in change) || doc.parent !== canvas.scene) return;
     const t = doc.object, from = options?.marshalFrom?.[doc.id]; if (!t?.actor) return;
     if (from) for (const z of zones(canvas.scene)) {
@@ -523,9 +605,107 @@ globalThis.Marshal ??= {};
       const teleport = M.isTeleport?.(doc, options), path = teleport ? [spot(doc)] : M.stepsOf(from, spot(doc), canvas.grid.size);
       if (path.some((p) => M.ruleInside(z.doc, t, p))) await zoneAct(z, t, "enter");
     }
+    if (from) await chilled(t, from, options);
     queueAuras();
   };
   M.onRulePreMove = (doc, change, options) => { if (options && ("x" in change || "y" in change)) (options.marshalFrom ??= {})[doc.id] = spot(doc); };
+
+  // ---- Barriers: an area some creatures cannot cross (`bar`: ft for one round its caster, who, out, when) ----
+
+  const light = (item, r, data = {}) => ({ r, ed: r.ed, old: r.ed === "2014", item, caster: item.actor, data });
+  const bars = (scene) => {
+    const out = [];
+    for (const doc of scene?.templates ?? []) { const item = itemOfTemplate(doc), r = item ? rule(item) : null; if (r?.bar && !r.bar.ft && r.bar.when?.(doc) !== false) out.push({ r, c: light(item, r, doc.flags?.[NS]?.zone), has: (t, at) => M.ruleInside(doc, t, at) }); }
+    for (const x of scene?.tokens ?? []) for (const e of x.actor?.effects ?? []) { const f = mark(e); if (f?.k !== "aura" || !M.SPELL_RULES[f.id]?.bar) continue; const item = fromUuidSync(f.item, { strict: false }), r = item ? rule(item) : null; if (r?.bar?.ft) out.push({ r, effect: e, own: x, c: light(item, r, f.data), has: (t, at) => t.document !== x && M.squaresApart({ x: at?.x ?? t.document.x, y: at?.y ?? t.document.y, width: t.document.width, height: t.document.height }, x, scene.grid.size, scene.grid.distance) <= r.bar.ft }); }
+    return out;
+  };
+  /** preUpdateToken, on the mover's screen: false when a barrier stops this move. Teleports and shoves pass; so does a GM holding Alt. */
+  M.onRuleBarrier = (doc, change, options) => {
+    if (!on() || !doc.actor || !doc.object || doc.parent !== canvas.scene || !("x" in change || "y" in change)) return true;
+    if (options?.marshalDrag || options?.marshalRule || options?.teleport || M.isTeleport?.(doc, options) || M.gmOverride?.()) return true;
+    const t = doc.object, from = { x: doc.x, y: doc.y }, to = { x: change.x ?? doc.x, y: change.y ?? doc.y };
+    for (const b of bars(canvas.scene)) {
+      if (b.own === doc || (b.r.bar.who && !b.r.bar.who(b.c, t))) continue;
+      const inside = b.has(t, from); if (inside && !b.r.bar.out) continue;
+      if (!M.stepsOf(from, to, canvas.grid.size).some((p) => b.has(t, p) !== inside)) continue;
+      M.sayWhy?.(doc, M.t("MARSHAL.Spell.Barred", { name: doc.name, spell: b.c.item.name }), b.c.item.name);
+      return false;
+    }
+    return true;
+  };
+  /** A barrier walked into a creature it keeps out: the spell ends. */
+  const pushed = async (doc, options) => {
+    const from = options?.marshalFrom?.[doc.id]; if (!from || doc.parent !== canvas.scene) return;
+    for (const b of bars(canvas.scene)) {
+      if (b.own !== doc) continue;
+      const apart = (at, t) => M.squaresApart({ x: at.x, y: at.y, width: doc.width, height: doc.height }, t.document, canvas.grid.size, canvas.grid.distance);
+      const hit = canvas.tokens.placeables.find((t) => t.actor && t.document !== doc && !t.actor.statuses.has("dead") && b.r.bar.who(b.c, t) && apart(from, t) > b.r.bar.ft && apart(doc, t) <= b.r.bar.ft);
+      if (!hit) continue;
+      const c = await contextFx(b.effect); if (c) M.ruleSay(c, M.t("MARSHAL.Spell.Pushed", { name: M.escape(hit.name) }));
+      const conc = c && concOf(c); await (conc ?? b.effect).delete();
+    }
+  };
+
+  // ---- Solid walls: Foundry walls along the area while it lasts (`wall`: sight, light, cold, breaks) ----
+
+  const wallSpec = (doc) => { const item = itemOfTemplate(doc), r = item ? rule(item) : null, w = typeof r?.wall === "function" ? r.wall(doc) : r?.wall; return w ? { item, r, w } : null; };
+  const wallsOf = (scene, test) => [...(scene?.walls ?? [])].filter((x) => { const f = x.flags?.[NS]?.spellWall; return !!f && test(f); });
+  const queue = new Map(); // One wall job at a time for each template: a quick second change must not leave two walls.
+  const wallJob = (id, fn) => { const p = (queue.get(id) ?? Promise.resolve()).then(fn, fn); queue.set(id, p.finally(() => { if (queue.get(id) === p) queue.delete(id); })); return p; };
+  M.ruleWalls = (doc) => wallJob(doc.id, async () => {
+    const scene = doc.parent, had = wallsOf(scene, (f) => f.doc === doc.id).map((x) => x.id);
+    if (had.length) await scene.deleteEmbeddedDocuments("Wall", had, { marshalRule: true });
+    const s = scene.templates.get(doc.id) ? wallSpec(doc) : null; if (!s) return;
+    const size = scene.grid.size, ft = scene.grid.distance, d = scene.dimensions;
+    const none = CONST.WALL_SENSE_TYPES.NONE, all = CONST.WALL_SENSE_TYPES.NORMAL;
+    const lines = M.wallLines({ t: doc.t, x: doc.x, y: doc.y, direction: doc.direction, distance: doc.distance }, { size, ft, max: (10 / ft) * size, rows: [d.sceneX % size, d.sceneY % size] });
+    await scene.createEmbeddedDocuments("Wall", lines.filter((l) => l[0] !== l[2] || l[1] !== l[3]).map((c) => ({ c, move: CONST.WALL_MOVEMENT_TYPES.NORMAL, sight: s.w.sight ? all : none, light: s.w.light ? all : none, sound: none, door: 0, flags: { [NS]: { spellWall: { doc: doc.id, item: s.item.uuid, cold: !!s.w.cold } } } })));
+    if (s.w.breaks) breakCard(s);
+  });
+  /** One card to the GM for a wall that can be broken: a section is taken away with a click. */
+  const cards = new Map();
+  const breakCard = (s) => { clearTimeout(cards.get(s.item.uuid)); cards.set(s.item.uuid, setTimeout(M.guard("spellRules", async () => {
+    for (const m of game.messages.filter((x) => x.flags?.[NS]?.wall === s.item.uuid)) await m.delete();
+    await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: s.item.actor }), whisper: game.users.filter((u) => u.isGM).map((u) => u.id), flags: { [NS]: { wall: s.item.uuid } },
+      content: M.frame({ cls: "mar-rule", title: s.item.name, body: `<p>${M.escape(s.w.breaks)}</p><div class="mar-btns"><button type="button" class="mar-btn mar-main" data-mar-break="${M.escape(s.item.uuid)}">${M.escape(M.t("MARSHAL.Spell.Break"))}</button></div>` }) });
+  }), 1200)); };
+  M.onRuleBreak = async (uuid) => {
+    if (!game.user.isGM) return;
+    const walls = wallsOf(canvas.scene, (f) => f.item === uuid); if (!walls.length) return ui.notifications.warn(M.t("MARSHAL.Spell.Over"));
+    const p = await M.rulePoint(M.t("MARSHAL.Spell.BreakWhere")); if (!p) return;
+    const far = (x) => foundry.utils.closestPointToSegment(p, { x: x.c[0], y: x.c[1] }, { x: x.c[2], y: x.c[3] }), off = (x) => { const q = far(x); return Math.hypot(q.x - p.x, q.y - p.y); };
+    const w = walls.sort((a, b) => off(a) - off(b))[0];
+    if (off(w) > canvas.grid.size) return ui.notifications.warn(M.t("MARSHAL.Spell.BreakMiss"));
+    await w.delete();
+  };
+  /** deleteWall: a broken section of a cold wall leaves its cold behind. */
+  M.onRuleWallGone = async (wall, options) => {
+    const f = wall.flags?.[NS]?.spellWall; if (!isMainGM() || !on() || !f?.cold || options?.marshalRule) return;
+    const doc = wall.parent?.templates.get(f.doc); if (doc) await doc.setFlag(NS, "cold", [...(doc.flags?.[NS]?.cold ?? []), { c: [...wall.c] }]);
+  };
+  const chilled = async (t, from, options) => {
+    if (M.isTeleport?.(t.document, options)) return;
+    const half = { x: (t.document.width * canvas.grid.size) / 2, y: (t.document.height * canvas.grid.size) / 2 }, path = [from.x + half.x, from.y + half.y, t.document.x + half.x, t.document.y + half.y];
+    for (const doc of [...canvas.scene.templates]) {
+      const cold = doc.flags?.[NS]?.cold; if (!cold?.some((x) => M.linesCross(path, x.c))) continue;
+      const item = itemOfTemplate(doc), r = item ? rule(item) : null; if (!r?.cold || !fresh(doc, t)) continue;
+      const c = await zoneContext({ doc, item, r }); if (c) await M.ruleSub(c, [t], r.cold(c));
+    }
+  };
+
+  /** midi-qol.hitsChecked: an arrow, bolt or thrown weapon does not get through a wall of wind (`arrows`). */
+  M.onRuleArrows = async (workflow) => {
+    const a = workflow?.activity, me = workflow?.token; if (!on() || a?.type !== "attack" || !me?.center || !workflow.hitTargets?.size) return;
+    if (a.actionType !== "rwak" || /\b(rock|boulder)\b/i.test(workflow.item?.name ?? "")) return;
+    for (const doc of canvas.scene.templates) {
+      const item = itemOfTemplate(doc), r = item ? rule(item) : null; if (!r?.arrows) continue;
+      const lines = M.wallLines({ t: doc.t, x: doc.x, y: doc.y, direction: doc.direction, distance: doc.distance }, { size: canvas.grid.size, ft: canvas.grid.distance });
+      for (const t of [...workflow.hitTargets]) if (lines.some((l) => M.linesCross([me.center.x, me.center.y, t.center.x, t.center.y], l))) {
+        workflow.hitTargets.delete(t); workflow.hitTargetsEC?.delete?.(t);
+        await M.ruleSay({ item, caster: item.actor, token: null }, M.t("MARSHAL.Spell.Deflected", { name: M.escape(t.name) }));
+      }
+    }
+  };
 
   // ---- Presence: an effect on whoever stands in an area or near the caster, gone when they leave ----
 
@@ -544,7 +724,7 @@ globalThis.Marshal ??= {};
       for (const z of zones(canvas.scene)) if (z.r.zone.inside) { const c = await zoneContext(z); if (c) want.push({ c, key: z.doc.id, has: (t) => M.ruleInside(z.doc, t), spec: z.r.zone.inside }); }
       for (const t of canvas.tokens.placeables) for (const e of t.actor?.effects ?? []) {
         const f = mark(e); if (f?.k !== "aura") continue;
-        const c = await contextFx(e); if (c?.r.aura) want.push({ c, key: e.id, has: (x) => (x === t ? c.r.aura.self !== false : MidiQOL.computeDistance(t, x, { wallsBlock: false }) <= c.r.aura.ft && MidiQOL.computeDistance(t, x, { wallsBlock: false }) >= 0), spec: c.r.aura.inside });
+        const c = await contextFx(e); if (c?.r.aura) want.push({ c, key: e.id, has: (x) => !!c.r.aura.inside && (x === t ? c.r.aura.self !== false : MidiQOL.computeDistance(t, x, { wallsBlock: false }) <= c.r.aura.ft && MidiQOL.computeDistance(t, x, { wallsBlock: false }) >= 0), spec: c.r.aura.inside });
       }
       // One answer per creature: tokens that share an actor share its effects, so it stands inside when any of them does.
       const who = new Map();
@@ -560,9 +740,13 @@ globalThis.Marshal ??= {};
       }
     } finally { busy = false; }
   };
-  /** An area laid or moved, and its going. */
-  M.onRuleTemplate = (doc) => { if (isMainGM() && on() && rule(itemOfTemplate(doc))?.zone) queueAuras(); };
-  M.onRuleTemplateGone = () => { if (isMainGM() && on()) queueAuras(); };
+  /** An area laid, moved or gone. Walls (0.37.0) stand only for measured templates: on Foundry 14 an area is a Region and gets none yet. */
+  const wallsHere = (doc) => !byRegion() && doc?.documentName === "MeasuredTemplate";
+  M.onRuleTemplate = (doc) => { if (!isMainGM() || !on()) return; if (rule(itemOfTemplate(doc))?.zone) queueAuras(); if (wallsHere(doc) && wallSpec(doc)) return M.ruleWalls(doc); };
+  /** An area moved: auras are counted again, and a wall that was moved or turned stands where its area is now. */
+  M.onRuleTemplateMoved = (doc, change = {}) => { if (!isMainGM() || !on()) return; if (rule(itemOfTemplate(doc))?.zone) queueAuras(); if (wallsHere(doc) && ["x", "y", "direction", "distance", "t"].some((k) => k in change) && wallSpec(doc)) return M.ruleWalls(doc); };
+  // Walls go with their area even when the switch is off by then, or the spell has left its sheet.
+  M.onRuleTemplateGone = (doc) => { if (!isMainGM()) return; if (on()) queueAuras(); if (wallsHere(doc) && wallsOf(doc.parent, (f) => f.doc === doc.id).length) return M.ruleWalls(doc); };
 
   /** dnd5e.preLongRest: a sleeper whose rest a spell spoiled gains nothing from it. */
   M.onRuleRest = (actor) => { const e = [...(actor?.effects ?? [])].find((x) => mark(x)?.k === "norest"); if (!e) return true; ui.notifications.warn(M.t("MARSHAL.Spell.NoRest", { name: actor.name, spell: e.name })); e.delete(); return false; };
@@ -576,23 +760,27 @@ globalThis.Marshal ??= {};
   M.registerSpellRules = (g) => {
     const h = (name, fn) => Hooks.on(name, (...a) => { g("spellRules", fn)(...a); });
     Hooks.on("dnd5e.preUseActivity", (activity) => { try { M.onRuleUse(activity); } catch (err) { M.failed("spellRules", err); } });
+    Hooks.on("midi-qol.preTargeting", (o) => { try { M.onRulePreTargeting(o); } catch (err) { M.failed("spellRules", err); } return true; });
     Hooks.on("midi-qol.targetingComplete", async (workflow) => { try { await M.onRuleTargeting(workflow); } catch (err) { M.failed("spellRules", err); } return true; });
     h("midi-qol.RollComplete", (w) => M.onRuleComplete(w));
     // An attack with no damage of its own never reaches RollComplete: its hits are the end of it.
     h("midi-qol.hitsChecked", (w) => (w?.activity?.type === "attack" && !w.activity.damage?.parts?.length && !w.activity.damage?.includeBase ? M.onRuleComplete(w) : undefined));
+    Hooks.on("midi-qol.hitsChecked", async (w) => { try { await M.onRuleArrows(w); } catch (err) { M.failed("spellRules", err); } });
+    h("dnd5e.postSummon", (a, p, t) => M.onRuleSummoned(a, p, t));
     h("midi-qol.preTargetDamageApplication", (t, d) => M.onRuleHurt(t, d));
     Hooks.on("preUpdateActor", (a, ch, o) => { M.onRulePreActor(a, ch, o); });
-    Hooks.on("preUpdateToken", (d, ch, o) => { M.onRulePreMove(d, ch, o); });
+    Hooks.on("preUpdateToken", (d, ch, o) => { M.onRulePreMove(d, ch, o); try { return M.onRuleBarrier(d, ch, o); } catch (err) { M.failed("spellRules", err); return true; } });
     h("updateActor", (a, ch, o) => M.onRuleActor(a, ch, o));
     h("updateToken", (d, ch, o) => M.onRuleMoved(d, ch, o));
     h("combatTurnChange", (c, p, n) => M.onRuleTurn(c, p, n));
     h("deleteActiveEffect", (e, o) => M.onRuleGone(e, o));
     for (const kind of byRegion() ? ["Region"] : ["MeasuredTemplate"]) {
-      h(`create${kind}`, (d) => M.onRuleTemplate(d)); h(`update${kind}`, (d) => M.onRuleTemplate(d)); h(`delete${kind}`, () => M.onRuleTemplateGone());
+      h(`create${kind}`, (d) => M.onRuleTemplate(d)); h(`update${kind}`, (d, ch) => M.onRuleTemplateMoved(d, ch)); h(`delete${kind}`, (d) => M.onRuleTemplateGone(d));
     }
+    h("deleteWall", (w, o) => M.onRuleWallGone(w, o));
     h("canvasReady", () => M.queueRuleAuras());
     Hooks.on("dnd5e.preLongRest", (actor) => { try { return M.onRuleRest(actor); } catch (err) { M.failed("spellRules", err); return true; } });
     h("dnd5e.restCompleted", (a, r) => M.onRuleRested(a, r));
-    h("renderChatMessageHTML", (message, html) => { for (const b of html.querySelectorAll?.("[data-mar-again]") ?? []) b.addEventListener("click", () => M.press(`${message.id}.again`, () => M.onRuleAgain(b.dataset.marAgain))); });
+    h("renderChatMessageHTML", (message, html) => { for (const b of html.querySelectorAll?.("[data-mar-again]") ?? []) b.addEventListener("click", () => M.press(`${message.id}.again`, () => M.onRuleAgain(b.dataset.marAgain))); for (const b of html.querySelectorAll?.("[data-mar-break]") ?? []) b.addEventListener("click", () => M.press(`${message.id}.break`, () => M.onRuleBreak(b.dataset.marBreak))); });
   };
 })();
