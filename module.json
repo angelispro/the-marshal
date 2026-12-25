@@ -9,7 +9,8 @@
   },
   "authors": [
     {
-      "name": "Zach"
+      "name": "angelispro",
+      "url": "https://github.com/angelispro"
     }
   ],
   "relationships": {
@@ -93,6 +94,7 @@
   "readme": "README.md",
   "url": "https://github.com/angelispro/the-marshal",
   "bugs": "https://github.com/angelispro/the-marshal/issues",
+  "changelog": "https://github.com/angelispro/the-marshal/blob/main/CHANGELOG.md",
   "manifest": "https://github.com/angelispro/the-marshal/releases/latest/download/module.json",
   "download": "https://github.com/angelispro/the-marshal/releases/download/v0.42.1/the-marshal.zip"
 }
