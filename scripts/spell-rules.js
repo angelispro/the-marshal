@@ -63,7 +63,7 @@ globalThis.Marshal ??= {};
   };
 
   /** The lines a drawn area stands on, as [x0, y0, x1, y1], none longer than `max` pixels. A straight wall along the grid is moved onto the nearest grid line, so it runs between squares and not through the middle of them. Pure. */
-  M.wallLines = ({ t, x, y, direction = 0, distance = 0 }, { size = 100, ft = 5, max = Infinity, rows = [0, 0] } = {}) => {
+  M.wallLines = ({ t, x, y, direction = 0, distance = 0, points = [] }, { size = 100, ft = 5, max = Infinity, rows = [0, 0] } = {}) => {
     const px = (distance / ft) * size, a = (direction * Math.PI) / 180, r2 = (n) => Math.round(n);
     const cut = (p, q) => { const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / max) || 1); return Array.from({ length: n }, (_, i) => [p[0] + ((q[0] - p[0]) * i) / n, p[1] + ((q[1] - p[1]) * i) / n, p[0] + ((q[0] - p[0]) * (i + 1)) / n, p[1] + ((q[1] - p[1]) * (i + 1)) / n].map(r2)); };
     const ring = (pts) => pts.flatMap((p, i) => cut(p, pts[(i + 1) % pts.length]));
@@ -72,9 +72,29 @@ globalThis.Marshal ??= {};
       if (Math.abs(sin) < 0.02) y = line(y, rows[1]); else if (Math.abs(cos) < 0.02) x = line(x, rows[0]);
       return cut([x, y], [x + cos * px, y + sin * px]);
     }
+    if (t === "poly") return ring(points);
     if (t === "circle") return ring(Array.from({ length: 16 }, (_, i) => [x + Math.cos((i * Math.PI) / 8) * px, y + Math.sin((i * Math.PI) / 8) * px]));
     if (t === "rect") { const w = Math.cos(a) * px, h = Math.sin(a) * px; return ring([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]); }
     return [];
+  };
+
+  /** One shape of a Foundry 14 region in a template's words: t, x, y, direction, distance and width in feet; a turned box as its corners. Pure. */
+  M.shapeForm = (s, { size = 100, ft = 5 } = {}) => {
+    const feet = (px) => (Number(px) / size) * ft, turn = Number(s?.rotation) || 0;
+    if (s?.type === "circle") return { t: "circle", x: s.x, y: s.y, direction: 0, distance: feet(s.radius) };
+    if (s?.type === "ellipse") return { t: "circle", x: s.x, y: s.y, direction: 0, distance: feet(Math.max(s.radiusX, s.radiusY)) };
+    if (s?.type === "ring") return { t: "circle", x: s.x, y: s.y, direction: 0, distance: feet((s.radius ?? 0) + (s.outerWidth ?? 0)) };
+    if (s?.type === "line") return { t: "ray", x: s.x, y: s.y, direction: turn, distance: feet(s.length), width: feet(s.width) };
+    if (s?.type === "cone") return { t: "cone", x: s.x, y: s.y, direction: turn, distance: feet(s.radius), angle: s.angle };
+    if (s?.type === "emanation" && Number.isFinite(s.base?.x)) { const w = (s.base.width ?? 1) * size, h = (s.base.height ?? 1) * size; return { t: "circle", x: s.base.x + w / 2, y: s.base.y + h / 2, direction: 0, distance: feet(s.radius + Math.max(w, h) / 2) }; }
+    if (s?.type === "rectangle") {
+      const l = -(s.anchorX ?? 0) * s.width, u = -(s.anchorY ?? 0) * s.height;
+      if (!(turn % 360)) return { t: "rect", x: s.x + l, y: s.y + u, direction: (Math.atan2(s.height, s.width) * 180) / Math.PI, distance: feet(Math.hypot(s.width, s.height)) };
+      const a = (turn * Math.PI) / 180, at = (p, q) => [s.x + p * Math.cos(a) - q * Math.sin(a), s.y + p * Math.sin(a) + q * Math.cos(a)];
+      return { t: "poly", x: s.x, y: s.y, direction: turn, distance: feet(Math.hypot(s.width, s.height)), points: [at(l, u), at(l + s.width, u), at(l + s.width, u + s.height), at(l, u + s.height)] };
+    }
+    if (s?.type === "polygon" && s.points?.length > 5) { const p = Array.from({ length: s.points.length / 2 }, (_, i) => [s.points[2 * i], s.points[2 * i + 1]]), mid = (k) => p.reduce((n, q) => n + q[k], 0) / p.length, x = mid(0), y = mid(1); return { t: "poly", x, y, direction: 0, distance: feet(Math.max(...p.map((q) => Math.hypot(q[0] - x, q[1] - y)))), points: p }; }
+    return null;
   };
 
   /** Whether two straight lines, each [x0, y0, x1, y1], cross. Pure. */
@@ -130,6 +150,15 @@ globalThis.Marshal ??= {};
     return (await D.wait({ window, content, buttons: [{ action: "ok", label: M.t("MARSHAL.Spell.Choose"), default: true, callback: (ev, button) => button.form.elements.pick.value }], rejectClose: false })) ?? null;
   };
 
+  /** At most `n` words of a text, on one line. Pure. */
+  M.ruleWords = (text, n = 25) => String(text ?? "").trim().split(/\s+/).filter(Boolean).slice(0, n).join(" ");
+  /** A line of text from this screen. Resolves to the text (maybe empty), or null when closed. */
+  M.ruleWrite = async (title, text = "", { to = null } = {}) => {
+    const esc = M.escape, who = to ? `<div class="form-group"><label>${esc(M.t("MARSHAL.Spell.To"))}</label><select name="to">${Object.entries(to).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select></div>` : "";
+    return (await foundry.applications.api.DialogV2.wait({ window: { title }, content: `${text ? `<p>${esc(text)}</p>` : ""}${who}<textarea name="words" rows="3" autofocus></textarea>`,
+      buttons: [{ action: "ok", label: M.t("MARSHAL.Spell.Send"), default: true, callback: (ev, button) => { const f = button.form.elements, words = f.words.value.trim(); return to ? { to: f.to.value, words } : words; } }], rejectClose: false })) ?? null;
+  };
+
   /** Wait for a click on the map. Resolves to a point, or null on Escape or a right click. */
   M.rulePoint = (text) => new Promise((resolve) => {
     ui.notifications.info(text);
@@ -173,15 +202,34 @@ globalThis.Marshal ??= {};
     const r = activity?.type === "transform" ? rule(activity.item) : null;
     if (r?.ask && M.ruleActs(r, activity) && game.users.activeGM) for (const k of ["queryActor", "transformActor"]) Object.defineProperty(activity, k, { value: async () => null, configurable: true, writable: true });
   };
+  /** dnd5e.preCreateMeasuredTemplate: dnd5e 6 hangs a "radius" on its caster and carries it along. Ground that is hallowed, overgrown or walled in stays where it was laid, so it is placed as a circle. */
+  M.onRuleShape = (activity, config) => {
+    if (!byRegion() || !config?.shapes?.some?.((x) => x.type === "emanation")) return;
+    const r = rule(activity?.item); if (!r || r.aura || !(r.zone || r.bar || r.wall || r.rough) || !M.ruleActs(r, activity)) return;
+    for (const x of config.shapes) if (x.type === "emanation") x.type = "circle";
+  };
+  /**
+   * dnd5e.createMeasuredTemplate: a wall of ten panels is one region of ten shapes on Foundry 14, but midi-qol 14 waits for ten regions
+   * and throws a lone one away. For this one use the panels count as what was laid; `M.panelsBack` puts the number back.
+   */
+  const panels = new Map();
+  M.panelsBack = () => { for (const [t, n] of panels) t.count = n; panels.clear(); };
+  M.onRulePanels = (activity, laid) => {
+    const t = activity?.target?.template, n = Number(t?.count) || 1;
+    if (!byRegion() || !Array.isArray(laid) || !laid.length || laid.length >= n) return;
+    const r = rule(activity.item); if (!r || !(r.wall || r.rough || r.zone || r.bar || r.arrows)) return;
+    if (laid.reduce((k, d) => k + (d.shapes?.length ?? 0), 0) < n) return; // Placing was cut short: midi-qol is right to undo it.
+    panels.set(t, t.count); t.count = laid.length;
+  };
   /** midi-qol.preTargeting: a spell cast at a place, not a creature, needs no target even where the world asks for one (`noAim`). */
-  M.onRulePreTargeting = ({ activity, config } = {}) => { const r = rule(activity?.item); if (r?.noAim && config && M.ruleActs(r, activity)) { config.midiOptions ??= {}; config.midiOptions.proceedChecks = { ...(config.midiOptions.proceedChecks ?? {}), checkTargets: false }; } return true; };
+  M.onRulePreTargeting = ({ activity, config } = {}) => { const r = rule(activity?.item); if ((r?.noAim || r?.to === "self") && config && M.ruleActs(r, activity)) { config.midiOptions ??= {}; config.midiOptions.proceedChecks = { ...(config.midiOptions.proceedChecks ?? {}), checkTargets: false }; } return true; };
 
   /** midi-qol.targetingComplete (awaited): the choice, and what this one cast leaves to Marshal. */
   M.onRuleTargeting = async (workflow) => {
     const item = workflow?.item, r = rule(item);
     if (!r || !workflow.activity || !M.ruleActs(r, workflow.activity)) return;
     if (!game.users.activeGM) { ui.notifications.warn(M.t("MARSHAL.Spell.NoGM", { spell: item.name })); return; }
-    const c = { r, item, caster: workflow.actor, token: workflow.token, level: castLevel(workflow), targets: placed(workflow.targets), workflow };
+    const c = { r, ed: r.ed, old: r.ed === "2014", item, caster: workflow.actor, token: workflow.token, level: castLevel(workflow), targets: placed(workflow.targets), workflow };
     c.up = Math.max(0, c.level - (item.system.level ?? 0)); c.dc = dcOf(item); c.mod = modOf(item);
     if (r.pick && !r.summon) {
       const opts = typeof r.pick === "function" ? await r.pick(c) : r.pick;
@@ -192,6 +240,7 @@ globalThis.Marshal ??= {};
       }
     }
     // The live activity is changed for this cast only; onRuleDone puts the item back.
+    c.act = workflow.activity;
     const act = workflow.activity, set = (o, k, v) => { try { Object.defineProperty(o, k, { value: v, writable: true, configurable: true, enumerable: true }); } catch { o[k] = v; } };
     if (!r.keep && (r.fx || r.strip) && act.effects?.length) set(act, "effects", []);
     const bare = typeof r.noDamage === "function" ? r.noDamage(c) : r.noDamage;
@@ -259,6 +308,7 @@ globalThis.Marshal ??= {};
       if (!fx || fx.parent?.uuid !== c.caster.uuid || fx.flags?.[NS]?.[FLAG]?.item !== msg.item) return;
       c.data = fx.flags[NS][FLAG].data ?? {}; c.effect = fx;
       await c.r.again?.do?.(c);
+      if (c.r.again?.now && c.effect.parent?.effects?.has(c.effect.id)) await againCard(c.effect);
       return;
     }
     if (msg.template) markInside(msg.template, c);
@@ -277,7 +327,7 @@ globalThis.Marshal ??= {};
     }
     if (r.fxSaved) for (const t of c.saved) await M.ruleFx(c, t, typeof r.fxSaved === "function" ? r.fxSaved(c, t) : r.fxSaved);
     if (r.do) await r.do(c);
-    if (r.again && c.token) await M.ruleFx(c, c.token, { name: c.item.name, dur: r.again.dur ?? 60, k: "again", data: { ...(c.data ?? {}), targets: c.hits.length ? c.hits.map((t) => t.document.uuid) : c.targets.map((t) => t.document.uuid) } });
+    if (r.again && c.token && !c.stop) { const e = await M.ruleFx(c, c.token, { name: c.item.name, dur: r.again.dur ?? 60, k: "again", data: { ...(c.data ?? {}), targets: c.hits.length ? c.hits.map((t) => t.document.uuid) : c.targets.map((t) => t.document.uuid) } }); if (e && r.again.now) await againCard(e); }
     if (r.aura && c.token) { await M.ruleFx(c, c.token, { name: c.item.name, k: "aura" }); await M.ruleAuras(); }
   };
 
@@ -334,9 +384,21 @@ globalThis.Marshal ??= {};
   };
 
   /** A round area `ft` across its radius at a point, that goes when the spell does. */
-  M.ruleCircle = async (c, p, ft) => { const conc = concOf(c), [doc] = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [{ t: "circle", x: p.x, y: p.y, distance: ft, user: game.user.id, flags: { dnd5e: { origin: [...c.item.system.activities][0].uuid, item: c.item.uuid, spellLevel: c.level, ...(conc ? { dependentOn: conc.uuid } : {}) } } }]); return doc ?? null; };
+  M.ruleCircle = async (c, p, ft, { pick = null, data = null, hidden = false } = {}) => { const conc = concOf(c);
+    if (byRegion()) {
+      const [doc] = await canvas.scene.createEmbeddedDocuments("Region", [{ name: c.item.name, color: game.user.color, shapes: [{ type: "circle", x: p.x, y: p.y, radius: (ft / canvas.grid.distance) * canvas.grid.size }], levels: canvas.level?.id ? [canvas.level.id] : [],
+        visibility: hidden ? CONST.REGION_VISIBILITY.GAMEMASTER : CONST.REGION_VISIBILITY.ALWAYS, highlightMode: "coverage", flags: { dnd5e: { activity: [...c.item.system.activities][0].uuid, item: c.item.uuid, spellLevel: c.level, ...(conc ? { dependentOn: conc.uuid } : {}) }, ...(pick || data ? { [NS]: { zone: { ...(data ?? {}), pick } } } : {}) } }]);
+      return doc ?? null;
+    }
+    const [doc] = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [{ t: "circle", x: p.x, y: p.y, distance: ft, hidden, user: game.user.id, flags: { dnd5e: { origin: [...c.item.system.activities][0].uuid, item: c.item.uuid, spellLevel: c.level, ...(conc ? { dependentOn: conc.uuid } : {}) }, ...(pick || data ? { [NS]: { zone: { ...(data ?? {}), pick } } } : {}) } }]); return doc ?? null; };
 
   /** Not again this turn for this creature in this area. */
+  /** An "instantaneous" spell whose ground stays changed: midi-qol clears the area it saw laid away soon after, so a copy of Marshal's own takes its place. */
+  M.ruleLasts = async (doc) => {
+    const data = doc.toObject(); delete data._id; if (data.flags?.dnd5e) delete data.flags.dnd5e.dependentOn;
+    const [own] = await doc.parent.createEmbeddedDocuments(doc.documentName, [data]); if (!own) return doc;
+    await doc.delete().catch(() => null); return own;
+  };
   M.ruleOnce = (doc, t) => { seen.set(`${doc.id}.${t.id}`, now()); };
 
   /** Roll dice openly for a spell. */
@@ -379,6 +441,56 @@ globalThis.Marshal ??= {};
   M.ruleSay = (c, html, { secret = false } = {}) => ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: c.caster, token: c.token?.document }), content: M.frame({ cls: "mar-rule", title: c.item.name, body: `<p>${html}</p>` }),
     ...(secret ? { whisper: game.users.filter((u) => u.isGM || c.caster?.testUserPermission(u, "OWNER")).map((u) => u.id) } : {}) });
 
+  /** The players who play a creature; never the GMs. */
+  M.rulePlayers = (actor) => game.users.filter((u) => !u.isGM && actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
+  /** A line for these users and the GMs only. */
+  M.ruleTell = (c, ids, html) => ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: c.caster, token: c.token?.document }), content: M.frame({ cls: "mar-rule", title: c.item.name, body: `<p>${html}</p>` }), whisper: [...new Set([...ids, ...game.users.filter((u) => u.isGM).map((u) => u.id)])] });
+
+  /** Put a creature from a compendium on the map for a spell. `from`: a uuid, or a name to look for. Resolves to its token, or null. */
+  M.ruleConjure = async (c, from, p, { name = null, side = null, system = {}, size = null, own = true, img = null } = {}) => {
+    let src = String(from).startsWith("Compendium.") ? await fromUuid(from) : null;
+    if (!src) for (const pack of game.packs.filter((x) => x.documentName === "Actor")) { const e = (await pack.getIndex()).find((x) => x.name.toLowerCase() === String(name ?? from).toLowerCase()); if (e) { src = await fromUuid(e.uuid); break; } }
+    if (!src) { M.ruleSay(c, M.t("MARSHAL.Spell.NoCreature", { name: M.escape(name ?? from) }), { secret: true }); return null; }
+    const d = src.toObject(), g = canvas.grid.size; delete d._id; delete d.folder;
+    foundry.utils.mergeObject(d, { name: name ?? d.name, ownership: own ? foundry.utils.deepClone(c.caster.ownership) : { default: 0 }, system });
+    foundry.utils.setProperty(d, `flags.${NS}.made`, c.item.uuid);
+    Object.assign(d.prototypeToken, { name: name ?? d.prototypeToken.name, actorLink: false, disposition: side ?? c.token?.document.disposition ?? 1, ...(size ? { width: size, height: size } : {}) });
+    // The system's own summons borrow some art from the paid books: without that book the spell's own icon stands in.
+    const lost = /^modules\/([^/]+)\//.exec(d.prototypeToken.texture?.src ?? "")?.[1];
+    if (img || (lost && !game.modules.get(lost)?.active)) foundry.utils.setProperty(d, "prototypeToken.texture.src", img ?? c.item.img);
+    const face = /^modules\/([^/]+)\//.exec(d.img ?? "")?.[1]; if (face && !game.modules.get(face)?.active) d.img = c.item.img;
+    const actor = await Actor.implementation.create(d), w = d.prototypeToken.width ?? 1, h = d.prototypeToken.height ?? 1;
+    const s = canvas.grid.getSnappedPoint({ x: p.x - (w * g) / 2, y: p.y - (h * g) / 2 }, { mode: CONST.GRID_SNAPPING_MODES.TOP_LEFT_VERTEX }), doc = (await actor.getTokenDocument({ x: s.x, y: s.y })).toObject();
+    delete doc._id; foundry.utils.setProperty(doc, `flags.${NS}.summon`, c.item.uuid);
+    const [made] = await canvas.scene.createEmbeddedDocuments("Token", [doc]);
+    return made?.object ?? null;
+  };
+  /** What a spell made stays for good: a later casting does not clear it. */
+  M.ruleKeep = (t) => game.actors.get(t.document.actorId)?.unsetFlag(NS, "made");
+  /** What a spell put on the map goes, with any actor Marshal made for it. */
+  M.ruleDismiss = async (c) => {
+    // midi-qol clears dnd5e's own summons a moment after concentration ends: only what is left then is ours to clear.
+    await new Promise((r) => setTimeout(r, 1200));
+    const l = M.ruleSummons(c).map((t) => t.id).filter((id) => canvas.scene.tokens.has(id)); if (l.length) await canvas.scene.deleteEmbeddedDocuments("Token", l).catch(() => null);
+    for (const a of game.actors.filter((x) => x.flags?.[NS]?.made === c.item.uuid)) await a.delete();
+  };
+
+  /** Where travellers stand round a point, a square each, on no square `taken` says is full. Pure. */
+  M.ruleSpread = (n, p, size, taken = () => false) => { const out = []; for (let r = 0; out.length < n; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r && out.length < n) { const q = { x: p.x + i * size, y: p.y + j * size }; if (r > 20 || !taken(q)) out.push(q); } return out; };
+  /** A spell that carries creatures away: the GM says where. Same map: a click. Another map: the tokens move there and their players follow. */
+  M.ruleTravel = async (c, tokens, text = "") => {
+    const list = tokens.filter((t) => t?.actor); if (!list.length) return;
+    const maps = Object.fromEntries(game.scenes.filter((s) => s.navigation && s !== canvas.scene).sort((a, b) => a.name.localeCompare(b.name)).map((s) => [s.id, s.navName || s.name]));
+    const to = await M.ruleAsk(c.item.name, { here: M.t("MARSHAL.Spell.Here"), ...maps, none: M.t("MARSHAL.Spell.ByHand") }, text || M.t("MARSHAL.Spell.WhereTo", { names: list.map((t) => t.name).join(", ") }));
+    if (!to || to === "none") return;
+    if (to === "here") { const p = await M.rulePoint(M.t("MARSHAL.Spell.Arrive")); if (p) await Promise.all(M.ruleSpread(list.length, p, canvas.grid.size, (q) => canvas.tokens.placeables.some((t) => !list.includes(t) && t.bounds.contains(q.x, q.y))).map((q, i) => M.ruleMove(list[i], q, { jump: true }))); return; }
+    const scene = game.scenes.get(to), g = scene.grid.size, d = scene.dimensions, at = Number.isFinite(scene.initial?.x) ? scene.initial : { x: d.sceneX + d.sceneWidth / 2, y: d.sceneY + d.sceneHeight / 2 };
+    const docs = M.ruleSpread(list.length, { x: Math.floor(at.x / g) * g, y: Math.floor(at.y / g) * g }, g).map((q, i) => { const o = list[i].document.toObject(); delete o._id; return { ...o, ...q }; });
+    await scene.createEmbeddedDocuments("Token", docs);
+    await canvas.scene.deleteEmbeddedDocuments("Token", list.map((t) => t.id));
+    for (const id of new Set(list.flatMap((t) => M.rulePlayers(t.actor)))) if (game.users.get(id)?.active) game.socket.emit("pullToScene", scene.id, id);
+  };
+
   /** Back from the dead with `hp` hit points. */
   M.ruleRevive = async (t, hp) => {
     await M.ruleCure(t, ["dead", "unconscious", "stable"]);
@@ -393,9 +505,10 @@ globalThis.Marshal ??= {};
     if (!t.actor.statuses.has("dead")) await t.actor.toggleStatusEffect("dead", { active: true, overlay: true }).catch(() => null);
   };
 
-  /** Move a token without its walking there. */
-  M.ruleMove = async (t, p) => {
+  /** Move a token without its walking there. A shove stops at whoever stands in the way; `jump` is a teleport, which passes them. */
+  M.ruleMove = async (t, p, { jump = false } = {}) => {
     const g = canvas.grid.size, w = t.document.width * g, h = t.document.height * g, s = canvas.grid.getSnappedPoint({ x: p.x - w / 2, y: p.y - h / 2 }, { mode: CONST.GRID_SNAPPING_MODES.TOP_LEFT_VERTEX });
+    if (jump) return void (await t.document.move([{ x: s.x, y: s.y, action: "blink" }], { marshalDrag: true, constrainOptions: { ignoreWalls: true, ignoreCost: true, ignoreTokens: true } }));
     await t.document.update({ x: s.x, y: s.y }, { animate: true, marshalDrag: true });
   };
 
@@ -509,9 +622,18 @@ globalThis.Marshal ??= {};
     const d = damageItem ?? ditem, actor = token?.actor; if (!d || !actor) return;
     // Harm: never below 1 hit point, and what it took is kept for the lowered maximum.
     const c = running.get(workflow);
+    // A creature the spell does nothing to: neither hurt nor healed.
+    if (c?.r.spare?.(c, token)) { for (const x of new Set([d.damageDetail, d.rawDamageDetail, ...Object.values(d.damageDetails ?? {})].filter(Array.isArray).flat())) if (x && Number.isFinite(x.value)) x.value = 0; d.hpDamage = d.tempDamage = d.totalDamage = 0; d.healingAdjustedTotalDamage = 0; d.newHP = d.oldHP; d.newTempHP = d.oldTempHP; return; }
     if (c?.r.capHp) { const most = Math.max(0, (d.oldHP ?? actor.system.attributes.hp.value) - c.r.capHp); if (d.hpDamage > most) { const k = most / Math.max(d.hpDamage, Number(d.healingAdjustedTotalDamage ?? d.totalDamage) || 0), all = [d.damageDetail, d.rawDamageDetail, ...Object.values(d.damageDetails ?? {})].filter(Array.isArray); for (const x of new Set(all.flat())) if (x && Number.isFinite(x.value)) x.value = x.value * k + 1e-6; d.hpDamage = most; d.newHP = c.r.capHp; d.totalDamage = d.healingAdjustedTotalDamage = most; } (c.dealt ??= {})[(M.tokenDoc(token) ?? token).uuid] = d.hpDamage; }
     const form = [...actor.effects].find((e) => mark(e)?.k === "form");
     if (form && actor.isPolymorphed) overflow.set(actor.uuid, Math.max(0, (d.totalDamage ?? 0) - (d.oldHP ?? 0) - (d.oldTempHP ?? 0)));
+  };
+  /** midi-qol.preTargetSave: some creatures are worse at resisting a spell (`badSave`). */
+  M.onRuleSaving = (token, workflow, details) => { const c = running.get(workflow); if (c?.r.badSave?.(c, token) && details) details.disadvantage = true; };
+  /** midi-qol.RollComplete, on the attacker's screen: an effect that counts its bearer's attacks (`struck`). */
+  M.onRuleStruck = async (workflow) => {
+    if (!on() || workflow?.activity?.type !== "attack" || workflow.aborted) return;
+    for (const e of [...(workflow.actor?.effects ?? [])]) { const f = mark(e), r = f && M.SPELL_RULES[f.id]; if (!r || !(r.struck || r["2014"]?.struck || r["2024"]?.struck)) continue; const c = await contextFx(e); if (c?.r.struck) await c.r.struck(c, e, workflow); }
   };
   const overflow = new Map();
   M.onRuleActor = async (actor, change, options) => {
@@ -527,7 +649,7 @@ globalThis.Marshal ??= {};
     if (!(down > 0)) return;
     for (const e of [...actor.effects]) {
       const f = mark(e), r = f && M.SPELL_RULES[f.id]; if (!r || !(r.hurt || r["2014"]?.hurt || r["2024"]?.hurt)) continue;
-      const c = await contextFx(e); if (c?.r.hurt) await c.r.hurt(c, e);
+      const c = await contextFx(e); if (c?.r.hurt) await c.r.hurt(c, e, down);
     }
   };
   /** preUpdateActor: what the hit points were, for the reading above. */
@@ -552,7 +674,7 @@ globalThis.Marshal ??= {};
     const same = r.again.same, targets = same ? f.data?.targets ?? [] : [...game.user.targets].map((t) => t.document.uuid);
     if (!targets.length && !r.again.free) return ui.notifications.warn(M.t("MARSHAL.Spell.Target"));
     let pick = f.pick; if (r.again.pick) pick = await M.ruleAsk(item.name, r.pick); if (pick === null && r.again.pick) return;
-    const c = { r, item, caster: item.actor, targets: targets.map(tokOf).filter(Boolean) }, asked = r.again.ask ? await r.again.ask(c) : null;
+    const c = { r, ed: r.ed, old: r.ed === "2014", item, caster: item.actor, token: tokOf(f.from) ?? item.actor.getActiveTokens()[0] ?? null, data: f.data ?? {}, targets: targets.map(tokOf).filter(Boolean) }, asked = r.again.ask ? await r.again.ask(c) : null;
     if (r.again.ask && !asked) return;
     M.ruleSend({ kind: "again", item: f.item, id: f.id, effect: uuid, token: f.from, level: f.level, pick, asked, targets });
   };
@@ -560,9 +682,25 @@ globalThis.Marshal ??= {};
   // ---- Zones: an area that acts on who enters it, or starts or ends a turn there ----
 
   const itemOfTemplate = (doc) => { let d = doc?.flags?.dnd5e?.origin ? fromUuidSync(doc.flags.dnd5e.origin, { strict: false }) : null; if (d && d.documentName !== "Item") d = d.item ?? d.parent; return d?.documentName === "Item" ? d : fromUuidSync(doc?.flags?.dnd5e?.item ?? "", { strict: false }); };
+  M.areaItem = itemOfTemplate;
   // Foundry 14 draws a spell's area as a map region; Foundry 13 as a measured template.
   const byRegion = () => (globalThis.game?.release?.generation ?? 13) >= 14;
-  const zones = (scene) => [...((byRegion() ? scene?.regions : scene?.templates) ?? [])].flatMap((doc) => { const item = itemOfTemplate(doc), r = item ? rule(item) : null; return r?.zone ? [{ doc, item, r }] : []; });
+  /** The spell areas on a map, whichever kind this Foundry draws. */
+  M.spellAreas = (scene = canvas.scene) => (byRegion() ? [...(scene?.regions ?? [])].filter((d) => M.isAreaRegion(d)) : [...(scene?.templates ?? [])]);
+  M.spellArea = (id, scene = canvas.scene) => (byRegion() ? scene?.regions : scene?.templates)?.get(id) ?? null;
+  /** An area in a template's words; a region with several shapes answers for each. */
+  const scaleOf = (doc) => { const g = doc.parent?.grid ?? canvas.grid; return { size: g.size, ft: g.distance }; };
+  const formsOf = (doc) => (doc?.documentName !== "Region" ? (doc ? [doc] : []) : (doc.toObject().shapes ?? []).filter((s) => !s.hole).map((s) => M.shapeForm(s, scaleOf(doc))).filter(Boolean));
+  M.areaForm = (doc) => formsOf(doc)[0] ?? null;
+  /** Its point of origin: the middle of a round one, the corner of a square one. */
+  M.areaPoint = (doc) => { const f = M.areaForm(doc); return Number.isFinite(f?.x) ? { x: f.x, y: f.y } : null; };
+  /** Carries an area along by so many pixels. One that rides on a token stays with it. */
+  M.areaShift = (doc, by) => {
+    if (doc.documentName !== "Region") return doc.update({ x: doc.x + by.x, y: doc.y + by.y });
+    const moved = (s) => (s.type === "polygon" ? { ...s, points: s.points.map((n, i) => n + (i % 2 ? by.y : by.x)) } : Number.isFinite(s.x) ? { ...s, x: s.x + by.x, y: s.y + by.y } : s);
+    return doc.update({ shapes: doc.toObject().shapes.map(moved) });
+  };
+  const zones = (scene) => M.spellAreas(scene).flatMap((doc) => { const item = itemOfTemplate(doc), r = item ? rule(item) : null; return r?.zone ? [{ doc, item, r }] : []; });
   const covers = (doc, pts) => { if (doc.documentName === "Region") return pts.some((p) => !!doc.polygonTree?.testPoint(p)); const s = doc.object?.shape; return !!s && pts.some((p) => s.contains(p.x - doc.x, p.y - doc.y)); };
   /** Where a token stands. On Foundry 14 its x and y follow the walking animation; the place it was moved to is the saved one. */
   const spot = (d) => ({ x: d._source?.x ?? d.x, y: d._source?.y ?? d.y });
@@ -591,8 +729,8 @@ globalThis.Marshal ??= {};
   /** A cloud that rolls away from its caster at the start of the caster's turn. */
   const drift = async (z, t) => {
     const d = (z.r.zone.drift / canvas.grid.distance) * canvas.grid.size;
-    if (z.doc.documentName === "Region") { const s = z.doc.toObject().shapes, m = s[0]; if (!Number.isFinite(m?.x)) return; const w = Math.atan2(m.y - t.center.y, m.x - t.center.x); await z.doc.update({ shapes: s.map((q) => ({ ...q, x: q.x + Math.cos(w) * d, y: q.y + Math.sin(w) * d })) }); return; }
-    const a = Math.atan2(z.doc.y - t.center.y, z.doc.x - t.center.x); await z.doc.update({ x: z.doc.x + Math.cos(a) * d, y: z.doc.y + Math.sin(a) * d });
+    const p = M.areaPoint(z.doc); if (!p) return;
+    const a = Math.atan2(p.y - t.center.y, p.x - t.center.x); await M.areaShift(z.doc, { x: Math.cos(a) * d, y: Math.sin(a) * d });
   };
 
   /** updateToken: who walked into (or through) a zone. The place it left comes from `options.marshalFrom`. */
@@ -615,7 +753,7 @@ globalThis.Marshal ??= {};
   const light = (item, r, data = {}) => ({ r, ed: r.ed, old: r.ed === "2014", item, caster: item.actor, data });
   const bars = (scene) => {
     const out = [];
-    for (const doc of scene?.templates ?? []) { const item = itemOfTemplate(doc), r = item ? rule(item) : null; if (r?.bar && !r.bar.ft && r.bar.when?.(doc) !== false) out.push({ r, c: light(item, r, doc.flags?.[NS]?.zone), has: (t, at) => M.ruleInside(doc, t, at) }); }
+    for (const doc of M.spellAreas(scene)) { const item = itemOfTemplate(doc), r = item ? rule(item) : null; if (r?.bar && !r.bar.ft && r.bar.when?.(doc) !== false) out.push({ r, c: light(item, r, doc.flags?.[NS]?.zone), has: (t, at) => M.ruleInside(doc, t, at) }); }
     for (const x of scene?.tokens ?? []) for (const e of x.actor?.effects ?? []) { const f = mark(e); if (f?.k !== "aura" || !M.SPELL_RULES[f.id]?.bar) continue; const item = fromUuidSync(f.item, { strict: false }), r = item ? rule(item) : null; if (r?.bar?.ft) out.push({ r, effect: e, own: x, c: light(item, r, f.data), has: (t, at) => t.document !== x && M.squaresApart({ x: at?.x ?? t.document.x, y: at?.y ?? t.document.y, width: t.document.width, height: t.document.height }, x, scene.grid.size, scene.grid.distance) <= r.bar.ft }); }
     return out;
   };
@@ -623,7 +761,7 @@ globalThis.Marshal ??= {};
   M.onRuleBarrier = (doc, change, options) => {
     if (!on() || !doc.actor || !doc.object || doc.parent !== canvas.scene || !("x" in change || "y" in change)) return true;
     if (options?.marshalDrag || options?.marshalRule || options?.teleport || M.isTeleport?.(doc, options) || M.gmOverride?.()) return true;
-    const t = doc.object, from = { x: doc.x, y: doc.y }, to = { x: change.x ?? doc.x, y: change.y ?? doc.y };
+    const t = doc.object, from = spot(doc), to = { x: change.x ?? from.x, y: change.y ?? from.y };
     for (const b of bars(canvas.scene)) {
       if (b.own === doc || (b.r.bar.who && !b.r.bar.who(b.c, t))) continue;
       const inside = b.has(t, from); if (inside && !b.r.bar.out) continue;
@@ -655,11 +793,15 @@ globalThis.Marshal ??= {};
   M.ruleWalls = (doc) => wallJob(doc.id, async () => {
     const scene = doc.parent, had = wallsOf(scene, (f) => f.doc === doc.id).map((x) => x.id);
     if (had.length) await scene.deleteEmbeddedDocuments("Wall", had, { marshalRule: true });
-    const s = scene.templates.get(doc.id) ? wallSpec(doc) : null; if (!s) return;
+    const s = M.spellArea(doc.id, scene) ? wallSpec(doc) : null; if (!s) return;
     const size = scene.grid.size, ft = scene.grid.distance, d = scene.dimensions;
-    const none = CONST.WALL_SENSE_TYPES.NONE, all = CONST.WALL_SENSE_TYPES.NORMAL;
-    const lines = M.wallLines({ t: doc.t, x: doc.x, y: doc.y, direction: doc.direction, distance: doc.distance }, { size, ft, max: (10 / ft) * size, rows: [d.sceneX % size, d.sceneY % size] });
-    await scene.createEmbeddedDocuments("Wall", lines.filter((l) => l[0] !== l[2] || l[1] !== l[3]).map((c) => ({ c, move: CONST.WALL_MOVEMENT_TYPES.NORMAL, sight: s.w.sight ? all : none, light: s.w.light ? all : none, sound: none, door: 0, flags: { [NS]: { spellWall: { doc: doc.id, item: s.item.uuid, cold: !!s.w.cold } } } })));
+    const sense = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, none = sense.NONE, all = sense.NORMAL;
+    // A region is cut off at walls that stop movement: its own must not cut it.
+    if (doc.documentName === "Region" && !s.w.open && doc.restriction?.enabled) await doc.update({ "restriction.enabled": false }, { marshalRule: true });
+    const lines = formsOf(doc).flatMap((f) => M.wallLines(f, { size, ft, max: (10 / ft) * size, rows: [d.sceneX % size, d.sceneY % size] }));
+    await scene.createEmbeddedDocuments("Wall", lines.filter((l) => l[0] !== l[2] || l[1] !== l[3]).map((c) => ({ c, move: s.w.open ? CONST.WALL_MOVEMENT_TYPES.NONE : CONST.WALL_MOVEMENT_TYPES.NORMAL, sight: s.w.sight ? all : none, light: s.w.light ? all : none, sound: none, door: 0, ...(doc.documentName === "Region" ? { levels: [...(doc.levels ?? [])] } : {}), flags: { [NS]: { spellWall: { doc: doc.id, item: s.item.uuid, cold: !!s.w.cold } } } })));
+    // The area may have gone while its walls went up: they go with it.
+    if (!M.spellArea(doc.id, scene)) { const l = wallsOf(scene, (f) => f.doc === doc.id).map((x) => x.id); if (l.length) await scene.deleteEmbeddedDocuments("Wall", l, { marshalRule: true }); return; }
     if (s.w.breaks) breakCard(s);
   });
   /** One card to the GM for a wall that can be broken: a section is taken away with a click. */
@@ -681,12 +823,12 @@ globalThis.Marshal ??= {};
   /** deleteWall: a broken section of a cold wall leaves its cold behind. */
   M.onRuleWallGone = async (wall, options) => {
     const f = wall.flags?.[NS]?.spellWall; if (!isMainGM() || !on() || !f?.cold || options?.marshalRule) return;
-    const doc = wall.parent?.templates.get(f.doc); if (doc) await doc.setFlag(NS, "cold", [...(doc.flags?.[NS]?.cold ?? []), { c: [...wall.c] }]);
+    const doc = wall.parent && M.spellArea(f.doc, wall.parent); if (doc) await doc.setFlag(NS, "cold", [...(doc.flags?.[NS]?.cold ?? []), { c: [...wall.c] }]);
   };
   const chilled = async (t, from, options) => {
     if (M.isTeleport?.(t.document, options)) return;
-    const half = { x: (t.document.width * canvas.grid.size) / 2, y: (t.document.height * canvas.grid.size) / 2 }, path = [from.x + half.x, from.y + half.y, t.document.x + half.x, t.document.y + half.y];
-    for (const doc of [...canvas.scene.templates]) {
+    const half = { x: (t.document.width * canvas.grid.size) / 2, y: (t.document.height * canvas.grid.size) / 2 }, to = spot(t.document), path = [from.x + half.x, from.y + half.y, to.x + half.x, to.y + half.y];
+    for (const doc of M.spellAreas()) {
       const cold = doc.flags?.[NS]?.cold; if (!cold?.some((x) => M.linesCross(path, x.c))) continue;
       const item = itemOfTemplate(doc), r = item ? rule(item) : null; if (!r?.cold || !fresh(doc, t)) continue;
       const c = await zoneContext({ doc, item, r }); if (c) await M.ruleSub(c, [t], r.cold(c));
@@ -697,15 +839,36 @@ globalThis.Marshal ??= {};
   M.onRuleArrows = async (workflow) => {
     const a = workflow?.activity, me = workflow?.token; if (!on() || a?.type !== "attack" || !me?.center || !workflow.hitTargets?.size) return;
     if (a.actionType !== "rwak" || /\b(rock|boulder)\b/i.test(workflow.item?.name ?? "")) return;
-    for (const doc of canvas.scene.templates) {
+    for (const doc of M.spellAreas()) {
       const item = itemOfTemplate(doc), r = item ? rule(item) : null; if (!r?.arrows) continue;
-      const lines = M.wallLines({ t: doc.t, x: doc.x, y: doc.y, direction: doc.direction, distance: doc.distance }, { size: canvas.grid.size, ft: canvas.grid.distance });
+      const lines = formsOf(doc).flatMap((f) => M.wallLines(f, { size: canvas.grid.size, ft: canvas.grid.distance }));
       for (const t of [...workflow.hitTargets]) if (lines.some((l) => M.linesCross([me.center.x, me.center.y, t.center.x, t.center.y], l))) {
         workflow.hitTargets.delete(t); workflow.hitTargetsEC?.delete?.(t);
         await M.ruleSay({ item, caster: item.actor, token: null }, M.t("MARSHAL.Spell.Deflected", { name: M.escape(t.name) }));
       }
     }
   };
+
+  // ---- Rough ground: a region that slows whoever crosses the area (`rough`: how many feet each foot costs) ----
+
+  /** The shape of a region that covers a drawn area. Pure. */
+  M.roughShape = ({ t, x, y, direction = 0, distance = 0, width = 0, angle = 0 }, { size = 100, ft = 5 } = {}) => {
+    const px = (distance / ft) * size, a = (direction * Math.PI) / 180, r = Math.round, poly = (pts) => ({ type: "polygon", points: pts.flat().map(r), hole: false });
+    if (t === "circle") return { type: "ellipse", x: r(x), y: r(y), radiusX: r(px), radiusY: r(px), rotation: 0, hole: false };
+    if (t === "rect") { const w = Math.cos(a) * px, h = Math.sin(a) * px; return { type: "rectangle", x: r(Math.min(x, x + w)), y: r(Math.min(y, y + h)), width: r(Math.abs(w)), height: r(Math.abs(h)), rotation: 0, hole: false }; }
+    if (t === "ray") { const w = ((width || ft) / ft) * size / 2, n = [-Math.sin(a) * w, Math.cos(a) * w], q = [x + Math.cos(a) * px, y + Math.sin(a) * px]; return poly([[x + n[0], y + n[1]], [q[0] + n[0], q[1] + n[1]], [q[0] - n[0], q[1] - n[1]], [x - n[0], y - n[1]]]); }
+    const half = ((angle || 53.13) * Math.PI) / 360, arc = Array.from({ length: 9 }, (_, i) => a - half + (half * i) / 4);
+    return poly([[x, y], ...arc.map((b) => [x + Math.cos(b) * px, y + Math.sin(b) * px])]);
+  };
+  const roughOf = (doc) => { const item = itemOfTemplate(doc), r = item ? rule(item) : null, w = typeof r?.rough === "function" ? r.rough(doc) : r?.rough; return w ? { item, w: typeof w === "number" ? { cost: w } : w } : null; };
+  const roughs = (scene, id) => [...(scene?.regions ?? [])].filter((x) => x.flags?.[NS]?.rough === id);
+  M.ruleRough = (doc) => wallJob(`${doc.id}.rough`, async () => {
+    const scene = doc.parent, s = M.spellArea(doc.id, scene) ? roughOf(doc) : null, had = roughs(scene, doc.id);
+    if (had.length && !(s === null && had[0].flags[NS].stays)) await scene.deleteEmbeddedDocuments("Region", had.map((x) => x.id));
+    if (!s) return;
+    const cost = Math.min(5, s.w.cost), behavior = cost === 2 ? { type: "dnd5e.difficultTerrain", name: s.item.name } : { type: "modifyMovementCost", name: s.item.name, system: { difficulties: { walk: cost } } };
+    await scene.createEmbeddedDocuments("Region", [{ name: s.item.name, color: "#7a8a4a", shapes: doc.documentName === "Region" ? doc.toObject().shapes : [M.roughShape(doc.toObject(), { size: scene.grid.size, ft: scene.grid.distance })], ...(doc.documentName === "Region" ? { levels: [...(doc.levels ?? [])] } : {}), behaviors: [behavior], visibility: CONST.REGION_VISIBILITY.LAYER, flags: { [NS]: { rough: doc.id, stays: !!s.w.stays } } }]);
+  });
 
   // ---- Presence: an effect on whoever stands in an area or near the caster, gone when they leave ----
 
@@ -740,13 +903,14 @@ globalThis.Marshal ??= {};
       }
     } finally { busy = false; }
   };
-  /** An area laid, moved or gone. Walls (0.37.0) stand only for measured templates: on Foundry 14 an area is a Region and gets none yet. */
-  const wallsHere = (doc) => !byRegion() && doc?.documentName === "MeasuredTemplate";
-  M.onRuleTemplate = (doc) => { if (!isMainGM() || !on()) return; if (rule(itemOfTemplate(doc))?.zone) queueAuras(); if (wallsHere(doc) && wallSpec(doc)) return M.ruleWalls(doc); };
+  /** An area laid, moved or gone. A region of the map that no spell drew is none of ours. */
+  const wallsHere = (doc) => doc?.documentName !== "Region" || M.isAreaRegion(doc);
+  const AREA_KEYS = ["x", "y", "direction", "distance", "t", "shapes"];
+  M.onRuleTemplate = (doc) => { if (!isMainGM() || !on()) return; if (rule(itemOfTemplate(doc))?.zone) queueAuras(); if (wallsHere(doc) && roughOf(doc)) M.ruleRough(doc); if (wallsHere(doc) && wallSpec(doc)) return M.ruleWalls(doc); };
   /** An area moved: auras are counted again, and a wall that was moved or turned stands where its area is now. */
-  M.onRuleTemplateMoved = (doc, change = {}) => { if (!isMainGM() || !on()) return; if (rule(itemOfTemplate(doc))?.zone) queueAuras(); if (wallsHere(doc) && ["x", "y", "direction", "distance", "t"].some((k) => k in change) && wallSpec(doc)) return M.ruleWalls(doc); };
+  M.onRuleTemplateMoved = (doc, change = {}) => { if (!isMainGM() || !on()) return; if (rule(itemOfTemplate(doc))?.zone) queueAuras(); if (wallsHere(doc) && AREA_KEYS.some((k) => k in change)) { if (roughOf(doc)) M.ruleRough(doc); if (wallSpec(doc)) return M.ruleWalls(doc); } };
   // Walls go with their area even when the switch is off by then, or the spell has left its sheet.
-  M.onRuleTemplateGone = (doc) => { if (!isMainGM()) return; if (on()) queueAuras(); if (wallsHere(doc) && wallsOf(doc.parent, (f) => f.doc === doc.id).length) return M.ruleWalls(doc); };
+  M.onRuleTemplateGone = (doc) => { if (!isMainGM()) return; if (on()) queueAuras(); if (wallsHere(doc) && roughs(doc.parent, doc.id).length) M.ruleRough(doc); if (wallsHere(doc) && wallsOf(doc.parent, (f) => f.doc === doc.id).length) return M.ruleWalls(doc); };
 
   /** dnd5e.preLongRest: a sleeper whose rest a spell spoiled gains nothing from it. */
   M.onRuleRest = (actor) => { const e = [...(actor?.effects ?? [])].find((x) => mark(x)?.k === "norest"); if (!e) return true; ui.notifications.warn(M.t("MARSHAL.Spell.NoRest", { name: actor.name, spell: e.name })); e.delete(); return false; };
@@ -760,6 +924,10 @@ globalThis.Marshal ??= {};
   M.registerSpellRules = (g) => {
     const h = (name, fn) => Hooks.on(name, (...a) => { g("spellRules", fn)(...a); });
     Hooks.on("dnd5e.preUseActivity", (activity) => { try { M.onRuleUse(activity); } catch (err) { M.failed("spellRules", err); } });
+    Hooks.on("dnd5e.preCreateMeasuredTemplate", (activity, config) => { try { M.onRuleShape(activity, config); } catch (err) { M.failed("spellRules", err); } });
+    Hooks.on("dnd5e.createMeasuredTemplate", (activity, laid) => { try { M.onRulePanels(activity, laid); } catch (err) { M.failed("spellRules", err); } });
+    Hooks.on("dnd5e.preUseActivity", () => { M.panelsBack(); });
+    Hooks.on("midi-qol.RollComplete", () => { M.panelsBack(); });
     Hooks.on("midi-qol.preTargeting", (o) => { try { M.onRulePreTargeting(o); } catch (err) { M.failed("spellRules", err); } return true; });
     Hooks.on("midi-qol.targetingComplete", async (workflow) => { try { await M.onRuleTargeting(workflow); } catch (err) { M.failed("spellRules", err); } return true; });
     h("midi-qol.RollComplete", (w) => M.onRuleComplete(w));
@@ -767,6 +935,8 @@ globalThis.Marshal ??= {};
     h("midi-qol.hitsChecked", (w) => (w?.activity?.type === "attack" && !w.activity.damage?.parts?.length && !w.activity.damage?.includeBase ? M.onRuleComplete(w) : undefined));
     Hooks.on("midi-qol.hitsChecked", async (w) => { try { await M.onRuleArrows(w); } catch (err) { M.failed("spellRules", err); } });
     h("dnd5e.postSummon", (a, p, t) => M.onRuleSummoned(a, p, t));
+    h("midi-qol.RollComplete", (w) => M.onRuleStruck(w));
+    Hooks.on("midi-qol.preTargetSave", (t, w, d) => { try { M.onRuleSaving(t, w, d); } catch (err) { M.failed("spellRules", err); } return true; });
     h("midi-qol.preTargetDamageApplication", (t, d) => M.onRuleHurt(t, d));
     Hooks.on("preUpdateActor", (a, ch, o) => { M.onRulePreActor(a, ch, o); });
     Hooks.on("preUpdateToken", (d, ch, o) => { M.onRulePreMove(d, ch, o); try { return M.onRuleBarrier(d, ch, o); } catch (err) { M.failed("spellRules", err); return true; } });
@@ -774,8 +944,10 @@ globalThis.Marshal ??= {};
     h("updateToken", (d, ch, o) => M.onRuleMoved(d, ch, o));
     h("combatTurnChange", (c, p, n) => M.onRuleTurn(c, p, n));
     h("deleteActiveEffect", (e, o) => M.onRuleGone(e, o));
-    for (const kind of byRegion() ? ["Region"] : ["MeasuredTemplate"]) {
-      h(`create${kind}`, (d) => M.onRuleTemplate(d)); h(`update${kind}`, (d, ch) => M.onRuleTemplateMoved(d, ch)); h(`delete${kind}`, (d) => M.onRuleTemplateGone(d));
+    // Both kinds: this runs before Foundry says which version it is, so each call asks.
+    for (const kind of ["Region", "MeasuredTemplate"]) {
+      const ours = (fn) => (d, ...a) => (byRegion() === (kind === "Region") ? fn(d, ...a) : undefined);
+      h(`create${kind}`, ours((d) => M.onRuleTemplate(d))); h(`update${kind}`, ours((d, ch) => M.onRuleTemplateMoved(d, ch))); h(`delete${kind}`, ours((d) => M.onRuleTemplateGone(d)));
     }
     h("deleteWall", (w, o) => M.onRuleWallGone(w, o));
     h("canvasReady", () => M.queueRuleAuras());

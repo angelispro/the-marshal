@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.43.0 (public beta)
+
+From 0.35.1 a reload is enough. From 0.31.0 or older, relaunch the world once. Needs midi-qol.
+
+**124 more spells run by themselves**, in the 2014 and the 2024 rules: what was left of the core lists, and the spells of the other books that no premade covers. Spells that are only a story, or only dice that dnd5e already rolls, stay as they are.
+
+- **Questions.** Augury, Divination, Commune, Legend Lore, Speak with Dead and their like ask the caster for the question and open a private box on the GM's screen for the answer. Asking again before a long rest risks a false or an empty reading. The locating spells tell the way to the place the GM clicks.
+- **Words.** Sending, Message, Animal Messenger and Illusory Script reach the right player, or the GM.
+- **Travel.** Gate, Word of Recall, Teleportation Circle, Transport via Plants and Plane Shift (2024) ask the GM where, on this map or another, and move the party there. Tree Stride and Arcane Gate jump across the map.
+- **Places.** Tiny Hut keeps out whoever was not inside. Hallow bars its creatures and holds the effect you choose. Passwall opens a wall of the map and closes it again. Glyph of Warding and Magic Mouth wait, unseen by the players, for someone to come near.
+- **Rough ground.** Plant Growth, Erupting Earth, Transmute Rock, Maelstrom and others slow whoever crosses the area.
+- **Company.** The 2014 images, Floating Disk, Phantom Steed, Clairvoyance and Secret Chest now put a token on the map. Finger of Death raises the slain.
+- **Fixed:** the 2024 whirlpool of Control Water pulls again on later turns.
+- **Fixed:** the ground Transmute Rock changes stays changed. midi-qol cleared it away with other instantaneous spells.
+- **On Foundry 14 too.** Spell areas there now raise their walls, slow whoever crosses them, bar the way, drift and end just as on 13. That includes the older ones, such as Wall of Force, Wall of Stone and Forcecage. Ground that is hallowed, overgrown or closed in stays where it was laid instead of following its caster. Wall of Force and Wall of Stone laid as panels keep their area, which midi-qol took away there.
+
 ## 0.42.1 (public beta)
 
 From 0.35.1 a reload is enough. From 0.31.0 or older relaunch the world once. Needs midi-qol.
