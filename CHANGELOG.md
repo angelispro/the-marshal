@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.44.0 (public beta)
+
+From 0.35.1 a reload is enough. From 0.31.0 or older, relaunch the world once. Needs midi-qol.
+
+- **A button for the aura clasps.** Right-click a token with a paladin's aura and press the shield: its clasps go, or come back, for everyone. The character remembers it, once for battle maps and once for Mass Edit scenescapes. The aura's bonus counts either way.
+- **Scenescapes start without clasps.** A clasp sits on a round token's rim; a cut-out has none, so they hung in the air over the head. Press the shield to have them there anyway.
+- **Fixed:** a long freeze after the GM loads a world with many tokens. A check at login built every creature on every scene; it reads the saved tokens now.
+- **Fixed:** an error in the log when concentration on the Minute Meteors spell broke in the middle of a burst.
+
 ## 0.43.0 (public beta)
 
 From 0.35.1 a reload is enough. From 0.31.0 or older, relaunch the world once. Needs midi-qol.

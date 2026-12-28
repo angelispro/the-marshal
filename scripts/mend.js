@@ -230,8 +230,9 @@ globalThis.Marshal ??= {};
   M.sweepMisread = async () => {
     if (!game.users.activeGM?.isSelf) return;
     const items = [...game.items, ...game.actors.contents.flatMap((a) => a.items.contents)];
+    // 0.43.2: the saved token, never tok.delta: asking for that builds the whole creature, thousands of them at every GM load.
     for (const scene of game.scenes) for (const tok of scene.tokens) {
-      if (!tok.actorLink && (tok.delta?._source?.items ?? []).some((i) => (i.effects ?? []).some((e) => e.flags?.[M.ID]?.mended))) items.push(...(tok.actor?.items.contents ?? []));
+      if (!tok.actorLink && (tok._source?.delta?.items ?? []).some((i) => (i.effects ?? []).some((e) => e.flags?.[M.ID]?.mended))) items.push(...(tok.actor?.items.contents ?? []));
     }
     const fixed = await M.unmendMisread(items);
     const list = M.mendList(), kept = list.filter((e) => !M.onlyAbsent(e.phrase, e.condition));

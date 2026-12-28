@@ -222,13 +222,43 @@ globalThis.Marshal ??= {};
   M.auraMarksOn = () => M.setting("auraMarks") !== false && !!globalThis.canvas?.ready && M.fxLiveOk?.() !== false;
   /** Whether this screen may know of a token's aura: the GM always; a player for their own side. Pure with its arguments. */
   M.auraShown = (doc, isGM) => !!isGM || !!doc?.isOwner || Number(doc?.disposition) === 1;
+  // 0.44.0 (the owner, 2026-12-27): a clasp is made for a round token's rim. On a scenescape (Mass Edit) heroes stand as
+  // cut-outs, so the clasps hung in the air over the head; they stay off there unless asked for. A button on the token's
+  // menu puts them away or brings them back, kept on the character once for battle maps and once for scenescapes.
+  /** Whether a scene is a Mass Edit scenescape. */
+  M.auraScape = (scene) => !!scene?.flags?.["multi-token-edit"]?.scenescape && !!globalThis.game?.modules?.get?.("multi-token-edit")?.active;
+  /** Which of the character's two choices counts on a scene. */
+  const lookKey = (scene) => (M.auraScape(scene) ? "scape" : "map");
+  /** Whether a token's own auras are drawn on its scene: the button's last word there, else yes on a map, no on a scenescape. */
+  M.auraWorn = (doc) => { const key = lookKey(doc?.parent), v = doc?.actor?.flags?.["the-marshal"]?.auraLook?.[key]; return typeof v === "boolean" ? v : key === "map"; };
+  /** Shows or puts away the clasps of a token's character on this kind of scene, for every screen. */
+  M.auraWear = (doc, on) => doc.actor.update({ [`flags.the-marshal.auraLook.${lookKey(doc.parent)}`]: !!on });
+  /** The button on the token's menu, for a token with an aura of the four, when this screen shows clasps at all. */
+  M.auraHud = (app, html) => {
+    const doc = app?.object?.document ?? app?.document ?? null;
+    if (!doc?.actor?.isOwner || !M.auraMarksOn() || !M.aurasOf(doc.actor).length) return;
+    const el = typeof html?.querySelector === "function" ? html : html?.[0], col = el?.querySelector?.(".col.right");
+    if (!col || col.querySelector(".marshal-aura")) return;
+    const b = globalThis.document.createElement("button");
+    b.type = "button"; b.innerHTML = '<i class="fa-solid fa-shield-halved" inert></i>';
+    const paint = () => { const on = M.auraWorn(doc), say = M.t(on ? "MARSHAL.Aura.Hide" : "MARSHAL.Aura.Show"); b.className = `control-icon marshal-aura${on ? " active" : ""}`; b.dataset.tooltip = say; b.setAttribute("aria-label", say); };
+    paint();
+    b.addEventListener("click", M.guard("auras", async (ev) => {
+      ev.preventDefault(); if (b.disabled) return;
+      b.disabled = true; try { await M.auraWear(doc, !M.auraWorn(doc)); } finally { b.disabled = false; }
+      paint(); M.auraSync();
+    }));
+    col.appendChild(b);
+  };
   /** What to draw: Map(token id -> { own: bool, at: [places] }). A token with auras of its own shows those only. */
   M.auraPlan = (scene, isGM) => {
-    const plan = new Map(), sources = M.auraSources(scene).filter((s) => M.auraShown(s.doc, isGM));
+    const plan = new Map(), all = M.auraSources(scene).filter((s) => M.auraShown(s.doc, isGM)), sources = all.filter((s) => M.auraWorn(s.doc));
     if (!sources.length) return plan;
     for (const s of sources) plan.set(s.doc.id, { own: true, at: s.auras.map((a) => M.AURAS[a.kind].at).sort() });
+    if (M.auraScape(scene)) return plan; // no grid and no rim there: nobody wears an ally's clasp
+    const put = new Set(all.map((s) => s.doc.id));
     for (const doc of scene.tokens) {
-      if (plan.has(doc.id) || doc.hidden || !doc.actor || doc.actor.statuses?.has?.("dead")) continue;
+      if (put.has(doc.id) || doc.hidden || !doc.actor || doc.actor.statuses?.has?.("dead")) continue;
       const at = [...new Set(M.aurasOn(doc, sources).map((h) => M.AURAS[h.kind].at))].sort();
       if (at.length) plan.set(doc.id, { own: false, at });
     }
@@ -254,7 +284,7 @@ globalThis.Marshal ??= {};
     if ("x" in (change ?? {}) || "y" in (change ?? {})) { const p = doc.object?.movementAnimationPromise; if (p?.then) p.then(M.auraSync, M.auraSync); else M.auraSync(); return; }
     if (["elevation", "hidden", "disposition", "width", "height", "texture"].some((k) => k in (change ?? {}))) M.auraSync();
   };
-  const HP = ["system.attributes.hp", "system.abilities", "system.details"];
+  const HP = ["system.attributes.hp", "system.abilities", "system.details", "flags.the-marshal.auraLook"];
   M.onAuraActor = (actor, change) => { if (HP.some((k) => foundry.utils.hasProperty(change ?? {}, k))) M.auraSync(); };
   M.onAuraItem = (item) => { if (item?.type === "class" || M.auraKind(item?.name)) M.auraSync(); };
   M.onAuraEffect = (effect) => { if (effect?.statuses?.size || effect?.type === "auraeffects.aura" || effect?.flags?.ActiveAuras?.isAura) M.auraSync(); };
@@ -275,6 +305,8 @@ globalThis.Marshal ??= {};
     for (const n of ["createItem", "updateItem", "deleteItem"]) h(n, (i) => M.onAuraItem(i));
     for (const n of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) h(n, (e) => M.onAuraEffect(e));
     h("refreshToken", (t) => M.onAuraRefresh(t));
+    h("renderTokenHUD", (app, html) => M.auraHud(app, html));
+    h("updateScene", (s, c) => { if (s === globalThis.canvas?.scene && c?.flags?.["multi-token-edit"]) M.auraSync(); });
     h("sightRefresh", () => { if (loaded) marks.then((E) => E.follow()); });
   };
 })();
