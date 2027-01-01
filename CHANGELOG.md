@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.45.1 (public beta)
+
+From 0.28.0 a reload is enough. Needs midi-qol.
+
+- **Typing /marshal, /wave and /surprise in chat works again on Foundry 14.** Its chat box hands the line over with formatting round it, so the command was not recognised.
+
+## 0.45.0 (public beta)
+
+From 0.28.0 a reload is enough. From anything older, relaunch the world once. Needs midi-qol.
+
+- **Fixed: the map going black or freezing when a condition came off**, or when a creature with conditions died. Marshal threw away a colour filter the token could still be wearing, and that stopped Foundry drawing until a reload.
+- **Who draws conditions**: a new choice in Marshal's settings. Both (as before), Marshal only, or Automated Animations only, where you pick each condition's animation yourself under Active Effects.
+
 ## 0.44.0 (public beta)
 
 From 0.35.1 a reload is enough. From 0.31.0 or older, relaunch the world once. Needs midi-qol.

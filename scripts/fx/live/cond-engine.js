@@ -61,6 +61,10 @@ export const releaseAt = (s) => Math.max(s, LAND);
 /* ---------------------------------------------------------------- the writer, one per token */
 
 const comps = new Map();
+/** The looks' colour filters carry this mark, so one that another module copied into a list of its own is still known. */
+const MINE = "marshalCondition";
+/** A token's filters without the looks' own; the same list when it holds none (Foundry adds to its list in place). Pure. */
+export const notOurs = (list) => (list?.some?.((f) => f?.[MINE]) ? list.filter((f) => !f?.[MINE]) : list);
 /** The token's writer: what Foundry has (base), what the looks add (parts), what was last written (wrote). */
 class Comp {
   constructor(token) { this.token = token; this.parts = new Map(); this.base = null; this.wrote = null; this.filter = null; this.arr = null; }
@@ -68,13 +72,13 @@ class Comp {
   sync() {
     const m = meshOf(this.token);
     if (!m) return null;
-    if (!this.base) { this.base = { x: m.position.x, y: m.position.y, sx: m.scale.x, sy: m.scale.y, a: m.alpha, f: m.filters }; return m; }
+    if (!this.base) { this.base = { x: m.position.x, y: m.position.y, sx: m.scale.x, sy: m.scale.y, a: m.alpha, f: notOurs(m.filters) }; return m; }
     const W = this.wrote, b = this.base;
     if (!W) return m;
     if (m.position.x !== W.x || m.position.y !== W.y) { b.x = m.position.x; b.y = m.position.y; }
     if (m.scale.x !== W.sx || m.scale.y !== W.sy) { b.sx = m.scale.x; b.sy = m.scale.y; }
     if (m.alpha !== W.a) b.a = m.alpha;
-    if (m.filters !== W.f) { b.f = m.filters; this.arr = null; }
+    if (m.filters !== W.f) { b.f = notOurs(m.filters); this.arr = null; } // another module may have copied the list, ours in it
     // Foundry pushes a filter of its own into the token's list (invisibility does): it is Foundry's, kept when the look ends.
     else if (this.arr && m.filters === this.arr) {
       const extra = this.arr.filter((f) => f !== this.filter && !(b.f ?? []).includes(f));
@@ -97,7 +101,7 @@ class Comp {
     m.alpha = b.a * a;
     let f = b.f ?? null;
     if (cm && globalThis.PIXI?.ColorMatrixFilter) {
-      this.filter ??= new PIXI.ColorMatrixFilter();
+      if (!this.filter) { this.filter = new PIXI.ColorMatrixFilter(); this.filter[MINE] = true; }
       this.filter.matrix = cm;
       this.arr ??= [...(b.f ?? []), this.filter];
       f = this.arr;
@@ -112,7 +116,9 @@ class Comp {
       m.position.set(b.x, b.y); m.scale.set(b.sx, b.sy); m.alpha = b.a;
       if (m.filters !== (b.f ?? null)) m.filters = b.f ?? null;
     }
-    try { this.filter?.destroy?.(); } catch { /* gone */ }
+    // Switched off, never destroyed: a list somebody else holds may still have it, and one destroyed filter on a token
+    // throws in the middle of the frame, which stops Foundry's drawing for good (the map goes black until a reload).
+    if (this.filter) this.filter.enabled = false;
     this.filter = null; this.arr = null; this.base = null; this.wrote = null;
     try { this.token?.renderFlags?.set?.({ refreshState: true, refreshMesh: true }); } catch { /* older core, or gone */ }
   }

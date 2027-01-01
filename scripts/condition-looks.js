@@ -68,8 +68,19 @@ globalThis.Marshal ??= {};
   let engine = null, loaded = false;
   /** The drawing, loaded once (when the first condition shows). */
   M.lookEngine = () => (engine ??= import(ENGINE_URL).then((E) => { loaded = true; return E; }).catch((err) => { engine = null; throw err; }));
+  /** Who draws conditions, for the whole table: "both", "marshal" or "aa" (Automated Animations; "both" when it is not on). */
+  M.conditionArt = () => { const v = M.setting("conditionArt") ?? "both"; return v === "aa" && !globalThis.game?.modules?.get?.("autoanimations")?.active ? "both" : v; };
+  /** A plain condition Marshal has a look for, by its status and by its name: a spell's own effect is not one. Pure. */
+  M.isLookCondition = (effect, known = [], say = (x) => x) => {
+    const has = [...(effect?.statuses ?? [])].filter((s) => M.LOOK_ORDER.includes(s));
+    return has.some((id) => { const k = known.find((e) => e.id === id), name = k?.name ?? k?.label; return !!name && (effect.name === name || effect.name === say(name)); });
+  };
+  /** Marshal alone: Automated Animations leaves the plain conditions be. */
+  M.onConditionAnimation = (data) => {
+    if (data?.item?.documentName === "ActiveEffect" && M.conditionArt() === "marshal" && M.isLookCondition(data.item, Object.values(CONFIG.statusEffects ?? {}), (x) => game.i18n.localize(x))) data.stopWorkflow = true;
+  };
   /** Whether this screen draws condition looks now: its switch, a real canvas, and a renderer to draw with. */
-  M.looksOn = () => M.setting("conditionLooks") !== false && !!globalThis.canvas?.ready && M.fxLiveOk?.() !== false;
+  M.looksOn = () => M.conditionArt() !== "aa" && M.setting("conditionLooks") !== false && !!globalThis.canvas?.ready && M.fxLiveOk?.() !== false;
   /** Reduced motion (the system's, or the combat kit's motion switch off): holds stand still, no land or release. */
   const calmNow = () => {
     let reduced = false;
@@ -125,5 +136,6 @@ globalThis.Marshal ??= {};
   M.onLookToken = (doc) => { setTimeout(() => M.lookSync(doc?.object, false), 50); };
   M.onLookTokenGone = (doc) => { if (engine && doc?.id) engine.then((E) => E.dropToken(doc.id)).catch(() => {}); };
   /** The switch: off puts every token back at once; on shows what stands. */
+  M.onConditionArt = () => { if (M.looksOn()) M.lookSyncAll(); else M.lookStopAll(); };
   M.onLookSetting = (on) => { if (on === false) M.lookStopAll(); else M.lookSyncAll(); };
 })();

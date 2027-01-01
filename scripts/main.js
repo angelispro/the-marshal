@@ -85,6 +85,7 @@ globalThis.Marshal ??= {};
     Hooks.on("dnd5e.postUseActivity", (activity, usage, results) => { g("spellLooks", M.onSpellUsed)(activity, usage, results); });
     Hooks.on("AutomatedAnimations-WorkflowStart", (data) => { g("spellLooks", M.onSpellAnimation)(data); });
     Hooks.on("canvasTearDown", () => M.spellsStop());
+    Hooks.on("AutomatedAnimations-WorkflowStart", g("conditionLooks", (data) => { M.onConditionAnimation(data); }));
     Hooks.on("AutomatedAnimations-WorkflowStart", g("eldritch", (data) => { M.onBlastAnimation(data); }));
     // 0.33.0: the rules of spells no premade covers (spell-rules.js, spell-rules-list.js).
     M.registerSpellRules(g);
@@ -156,8 +157,15 @@ globalThis.Marshal ??= {};
     });
     Hooks.on("renderSettingsConfig", (app, html) => { try { M.dressSettings(html); } catch (err) { console.warn("Marshal | settings", err); } });
     // /marshal opens the mend list.
+    /** What was typed in chat, as plain text. Foundry 14 hands the line over as HTML ("<p>/items</p>"), Foundry 13 as typed. */
+    const plainChat = (text) => {
+      const s = String(text ?? "");
+      if (!/^\s*<p[\s>]/i.test(s)) return s.trim();
+      return s.replace(/<br\b[^>]*>|<\/p>\s*<p\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ")
+        .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&").trim();
+    };
     Hooks.on("chatMessage", (log, text) => {
-      const said = String(text ?? "").trim();
+      const said = plainChat(text);
       // 0.18.1: a player who types /wave is told it is the GM's (it used to vanish without a word).
       if (/^\/wave\b/i.test(said)) { if (game.user.isGM) g("wave", M.onWaveCommand)(said); else ui.notifications?.info?.(game.i18n.localize("MARSHAL.Wave.GMOnly")); return false; }
       // 0.23.0: /surprise marks the selected tokens surprised, /surprise off clears it.

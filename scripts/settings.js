@@ -29,6 +29,8 @@ globalThis.Marshal ??= {};
     spellStyle: { name: "MARSHAL.Settings.spellStyle.Name", hint: "MARSHAL.Settings.spellStyle.Hint", scope: "world", config: true, type: String, default: "auto", choices: { auto: "MARSHAL.Settings.spellStyle.auto", gothic: "MARSHAL.Settings.spellStyle.gothic", nordic: "MARSHAL.Settings.spellStyle.nordic", off: "MARSHAL.Settings.spellStyle.off" }, onChange: () => { M.lookStopAll?.(); M.lookSyncAll?.(); M.auraSync?.(); } },
     // 0.25.0: the owner's condition looks on the map, on this screen (condition-looks.js). Its own choice, like the omens.
     conditionLooks: { name: "MARSHAL.Settings.conditionLooks.Name", hint: "MARSHAL.Settings.conditionLooks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => M.onLookSetting?.(v) },
+    // Who draws conditions for the table: Marshal, Automated Animations, or both as before (condition-looks.js).
+    conditionArt: { name: "MARSHAL.Settings.conditionArt.Name", hint: "MARSHAL.Settings.conditionArt.Hint", scope: "world", config: false, type: String, default: "both", choices: { both: "MARSHAL.Settings.conditionArt.both", marshal: "MARSHAL.Settings.conditionArt.marshal", aa: "MARSHAL.Settings.conditionArt.aa" }, onChange: () => M.onConditionArt?.() },
     // 0.36.0: the auras' clasps on the token's rim, on this screen (auras.js).
     auraMarks: { name: "MARSHAL.Settings.auraMarks.Name", hint: "MARSHAL.Settings.auraMarks.Hint", scope: "client", config: true, type: Boolean, default: true, onChange: (v) => M.onAuraSetting?.(v) },
     // 0.28.0: drawn spell animations (spell-looks.js): each screen's own switch.
@@ -100,7 +102,7 @@ globalThis.Marshal ??= {};
   };
   /** 0.18.0: the settings window's headings, each with its switches in order. The preset (chatter) sits above them all. */
   M.WINDOW_GROUPS = [
-    { id: "Watching", keys: ["spellStyle", "watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "deliver", "spellRules", "auraRules", "classAuto", "conditionRules"] },
+    { id: "Watching", keys: ["spellStyle", "conditionArt", "watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "deliver", "spellRules", "auraRules", "classAuto", "conditionRules"] },
     { id: "Arrival", keys: ["autoRoll", "autoRollHidden", "autoRollShared", "rollHp", "difficulty", "difficultyRules", "startCheck", "surprise"] },
     { id: "Epic", keys: ["epicOn", "epicWhich", "epicAlways", "epicNever", "epicOrders", "epicNames"] },
     { id: "Legendary", keys: ["legend", "legendSpend", "legres", "omenLook"] },
