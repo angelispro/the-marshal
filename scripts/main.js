@@ -87,6 +87,8 @@ globalThis.Marshal ??= {};
     Hooks.on("canvasTearDown", () => M.spellsStop());
     Hooks.on("AutomatedAnimations-WorkflowStart", g("conditionLooks", (data) => { M.onConditionAnimation(data); }));
     Hooks.on("AutomatedAnimations-WorkflowStart", g("eldritch", (data) => { M.onBlastAnimation(data); }));
+    // 0.45.2: loose tokens keep their own hit points on Foundry 14 (loose.js).
+    M.registerLoose(g);
     // 0.33.0: the rules of spells no premade covers (spell-rules.js, spell-rules-list.js).
     M.registerSpellRules(g);
     // 0.36.0: four paladin auras, counted at the roll and shown as clasps on the token's rim (auras.js).

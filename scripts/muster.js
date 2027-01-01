@@ -28,6 +28,11 @@ globalThis.Marshal ??= {};
     return { roll, follow };
   };
 
+  /** Does the D&D system itself give identical creatures one initiative roll (dnd5e 6's Roll Once per Creature)? */
+  M.systemSharesInitiative = () => {
+    try { return game.settings.settings?.has?.("dnd5e.initiativeGroupRoll") === true && game.settings.get("dnd5e", "initiativeGroupRoll") === true; } catch { return false; }
+  };
+
   const flush = async () => {
     timer = null;
     const batches = [...waiting.entries()];
@@ -37,7 +42,9 @@ globalThis.Marshal ??= {};
       if (!combat) continue;
       const joined = [...ids].map((id) => combat.combatants.get(id)).filter(Boolean)
         .map((c) => ({ id: c.id, actorId: c.actorId, initiative: c.initiative, playerOwned: !!(c.hasPlayerOwner ?? c.actor?.hasPlayerOwner), defeated: !!c.isDefeated }));
-      const plan = M.musterPlan(joined, { shared: !!M.setting("autoRollShared") });
+      // 0.45.3: D&D 5e 6's own Roll Once per Creature (on by default) already gives identical creatures one roll inside
+      // rollInitiative; Marshal's copying then only doubles it, so it stands aside.
+      const plan = M.musterPlan(joined, { shared: !!M.setting("autoRollShared") && !M.systemSharesInitiative() });
       if (!plan.roll.length) continue;
       try {
         // Hidden rolls go to the Gamemaster only: messageMode "gm" on Foundry 14, rollMode "gmroll" on Foundry 13.

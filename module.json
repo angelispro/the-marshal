@@ -2,7 +2,7 @@
   "id": "the-marshal",
   "title": "Marshal",
   "description": "Combat help for the Gamemaster. Rolls initiative for creatures as they join the tracker. After each action it reads the feature's own text and, when a promised condition did not reach a target, walks the action step by step, marks the step that broke, and offers to apply the condition now or mend the item for next time. Shows legendary actions in the tracker and offers them at the right moment, with short private notes through the fight. Keeps a list of what broke and checks the table's midi-qol setup.",
-  "version": "0.45.1",
+  "version": "0.45.3",
   "compatibility": {
     "minimum": "13",
     "verified": "14.370"
@@ -78,6 +78,7 @@
     "scripts/epic.js",
     "scripts/epic-saves.js",
     "scripts/deliver.js",
+    "scripts/loose.js",
     "scripts/main.js"
   ],
   "styles": [
@@ -97,5 +98,5 @@
   "bugs": "https://github.com/angelispro/the-marshal/issues",
   "changelog": "https://github.com/angelispro/the-marshal/blob/main/CHANGELOG.md",
   "manifest": "https://github.com/angelispro/the-marshal/releases/latest/download/module.json",
-  "download": "https://github.com/angelispro/the-marshal/releases/download/v0.45.1/the-marshal.zip"
+  "download": "https://github.com/angelispro/the-marshal/releases/download/v0.45.3/the-marshal.zip"
 }

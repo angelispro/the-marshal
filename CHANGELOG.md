@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.45.3 (public beta)
+
+From 0.45.1, relaunch the world once (a new script file). Needs midi-qol.
+
+- **Fixed on Foundry 14: a monster back at full health after a reload.** Foundry's server forgot a loose token's own hit points, name and picture the first time it got a condition or an item, if it was placed since the last launch. Marshal now places tokens so that this cannot happen, and looks after the ones already on a map when the Gamemaster opens it. Hit points already lost do not come back.
+- **No doubling with D&D 5e 6's own rules.** While its Roll Once per Creature is on, Marshal's pack initiative leaves the shared roll to the system. A spell region that already slows by its own Difficult Terrain gets no second rough ground from Marshal.
+
 ## 0.45.1 (public beta)
 
 From 0.28.0 a reload is enough. Needs midi-qol.

@@ -860,10 +860,13 @@ globalThis.Marshal ??= {};
     const half = ((angle || 53.13) * Math.PI) / 360, arc = Array.from({ length: 9 }, (_, i) => a - half + (half * i) / 4);
     return poly([[x, y], ...arc.map((b) => [x + Math.cos(b) * px, y + Math.sin(b) * px])]);
   };
+  /** Does this region already slow whoever crosses it, by a behaviour of its own? False for a template. Pure on the document. */
+  M.regionSlows = (doc) => doc?.documentName === "Region" && [...(doc.behaviors ?? [])].some((b) => !b?.disabled && ["dnd5e.difficultTerrain", "modifyMovementCost"].includes(b?.type));
   const roughOf = (doc) => { const item = itemOfTemplate(doc), r = item ? rule(item) : null, w = typeof r?.rough === "function" ? r.rough(doc) : r?.rough; return w ? { item, w: typeof w === "number" ? { cost: w } : w } : null; };
   const roughs = (scene, id) => [...(scene?.regions ?? [])].filter((x) => x.flags?.[NS]?.rough === id);
   M.ruleRough = (doc) => wallJob(`${doc.id}.rough`, async () => {
-    const scene = doc.parent, s = M.spellArea(doc.id, scene) ? roughOf(doc) : null, had = roughs(scene, doc.id);
+    // 0.45.3: a D&D 5e 6 spell region that slows by itself (its own Difficult Terrain or movement cost behaviour) needs no second one.
+    const scene = doc.parent, s = M.spellArea(doc.id, scene) && !M.regionSlows(doc) ? roughOf(doc) : null, had = roughs(scene, doc.id);
     if (had.length && !(s === null && had[0].flags[NS].stays)) await scene.deleteEmbeddedDocuments("Region", had.map((x) => x.id));
     if (!s) return;
     const cost = Math.min(5, s.w.cost), behavior = cost === 2 ? { type: "dnd5e.difficultTerrain", name: s.item.name } : { type: "modifyMovementCost", name: s.item.name, system: { difficulties: { walk: cost } } };
