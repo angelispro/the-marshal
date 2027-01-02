@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.46.0 (public beta)
+
+From 0.45.3 a reload is enough. Needs midi-qol. The new aiming works on Foundry 14; on Foundry 13 nothing changes.
+
+- **Cones and lines are aimed from the middle of the token.** Every cone, spell or breath weapon, and every line that starts from the caster, stands on the center of their token and turns to follow the pointer. One click places it. Its length still counts from the edge of the token, and the caster is not caught in it. Hold Alt to place it freely. Spells placed at a distance, walls, cubes and circles are as before. The switch is in Marshal's settings, under Watching.
+
 ## 0.45.3 (public beta)
 
 From 0.45.1, relaunch the world once (a new script file). Needs midi-qol.

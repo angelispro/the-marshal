@@ -79,6 +79,8 @@ globalThis.Marshal ??= {};
     deliver: { ...shown("deliver", true), onChange: () => M.dressAll?.() },
     // 0.33.0: the rules of spells no premade covers (spell-rules.js).
     spellRules: shown("spellRules", true),
+    // 0.46.0: cones and lines from the caster stand on the centre of their token (aim.js).
+    aimCentre: shown("aimCentre", true),
     // 0.36.0: Aura of Protection, the Sentinel, Courage and the Executioner, counted at the roll (auras.js).
     // 0.41.0: Epic Rolls (epic.js, epic-saves.js): orders in a roll's label, and big spells as Epic Rolls (epicOn is the tracker's switch).
     epicOn: { ...shown("epicOn", true), onChange: () => { if (globalThis.game?.user?.isGM) globalThis.ui?.combat?.render(); } },
@@ -102,7 +104,7 @@ globalThis.Marshal ??= {};
   };
   /** 0.18.0: the settings window's headings, each with its switches in order. The preset (chatter) sits above them all. */
   M.WINDOW_GROUPS = [
-    { id: "Watching", keys: ["spellStyle", "conditionArt", "watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "deliver", "spellRules", "auraRules", "classAuto", "conditionRules"] },
+    { id: "Watching", keys: ["spellStyle", "conditionArt", "watch", "watchPlayers", "tellImmune", "quiet", "setupAtLogin", "potions", "eldritch", "deliver", "aimCentre", "spellRules", "auraRules", "classAuto", "conditionRules"] },
     { id: "Arrival", keys: ["autoRoll", "autoRollHidden", "autoRollShared", "rollHp", "difficulty", "difficultyRules", "startCheck", "surprise"] },
     { id: "Epic", keys: ["epicOn", "epicWhich", "epicAlways", "epicNever", "epicOrders", "epicNames"] },
     { id: "Legendary", keys: ["legend", "legendSpend", "legres", "omenLook"] },

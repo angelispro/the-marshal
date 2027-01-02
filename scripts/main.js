@@ -91,6 +91,7 @@ globalThis.Marshal ??= {};
     M.registerLoose(g);
     // 0.33.0: the rules of spells no premade covers (spell-rules.js, spell-rules-list.js).
     M.registerSpellRules(g);
+    M.registerAim();
     // 0.36.0: four paladin auras, counted at the roll and shown as clasps on the token's rim (auras.js).
     M.registerAuras(g);
     // 0.41.0: a big spell's saves go to Epic Rolls' banner (epic-saves.js); it only sets the workflow up, midi-qol waits on the saves.
